@@ -1,0 +1,2666 @@
+<!doctype html>
+<html lang="es" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Minecraft 3D Skin Viewer — Headbop Interactivo</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ["Inter", "system-ui", "sans-serif"],
+              mono: ["JetBrains Mono", "ui-monospace", "monospace"],
+            },
+            colors: {
+              bg: "#0B0B0E",
+              surface: "#141419",
+              elevated: "#1D1D24",
+              borderc: "#2A2A34",
+              accent: "#22C55E",
+              accentHover: "#16A34A",
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #0b0b0e;
+        color: #f4f4f6;
+        font-family: "Inter", system-ui, sans-serif;
+        overflow-x: hidden;
+      }
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        background: #2a2a34;
+        border-radius: 3px;
+        outline: none;
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        background: #22c55e;
+        cursor: pointer;
+        border: 2px solid #0b0b0e;
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        background: #22c55e;
+        cursor: pointer;
+        border: 2px solid #0b0b0e;
+      }
+      .canvas-stage {
+        position: relative;
+        width: 100%;
+        height: 440px;
+        background-color: #0b0b0e;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid #2a2a34;
+        touch-action: none;
+      }
+      @media (min-width: 1024px) {
+        .canvas-stage {
+          height: 580px;
+        }
+      }
+      #skinCanvas {
+        position: absolute;
+        inset: 0;
+        width: 100% !important;
+        height: 100% !important;
+        display: block;
+        cursor: grab;
+      }
+      #skinCanvas:active {
+        cursor: grabbing;
+      }
+      .beat-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 9999px;
+        background-color: #2a2a34;
+        transition: transform 80ms ease-out, background-color 80ms ease-out;
+      }
+      .beat-dot.pulse {
+        background-color: #22c55e;
+        transform: scale(1.45);
+      }
+      .drop-active {
+        border-color: #22c55e !important;
+        background-color: #132219 !important;
+      }
+      .stage-fullscreen {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 60 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        border-radius: 0 !important;
+        border: none !important;
+      }
+      .canvas-stage:fullscreen {
+        width: 100vw !important;
+        height: 100vh !important;
+        border-radius: 0 !important;
+        border: none !important;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen bg-bg text-[#F4F4F6] antialiased">
+    <div
+      id="toast"
+      class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-lg border border-borderc bg-surface px-4 py-3 text-sm font-medium text-[#F4F4F6] shadow-lg"
+      role="status"
+      aria-live="polite"
+    ></div>
+
+    <div class="mx-auto max-w-6xl px-4 py-5 sm:px-6 lg:py-7">
+      <!-- Compact Header -->
+      <header class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-borderc pb-4">
+        <div class="flex items-center gap-3">
+          <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-[#0B0B0E]">
+            <i data-lucide="box" class="h-5 w-5"></i>
+          </div>
+          <div>
+            <h1 class="text-lg font-extrabold tracking-tight sm:text-xl">
+              MC Skin 3D <span class="text-accent">Headbop</span>
+            </h1>
+            <p class="text-xs text-[#9A9AA8]">
+              Busca por usuario de Minecraft Java o sube tu archivo PNG
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button
+            id="audioToggleBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-2 text-xs font-semibold text-[#F4F4F6] transition-colors hover:bg-elevated"
+            title="Activar o desactivar ritmo sincronizado"
+          >
+            <i data-lucide="volume-2" class="h-4 w-4 text-[#9A9AA8]"></i>
+            <span id="audioLabel">Beat: Off</span>
+          </button>
+          <button
+            id="screenshotBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-3 py-2 text-xs font-semibold text-[#F4F4F6] transition-colors hover:bg-elevated"
+            title="Descargar captura PNG"
+          >
+            <i data-lucide="camera" class="h-4 w-4 text-[#9A9AA8]"></i>
+            <span class="hidden sm:inline">Captura</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Grid -->
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px]">
+        <!-- Left: 3D Viewer Stage -->
+        <section class="flex flex-col gap-3">
+          <!-- Player Info Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-borderc bg-surface px-4 py-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h2 id="playerName" class="truncate text-base font-bold text-[#F4F4F6]">
+                  Haka (Preset)
+                </h2>
+                <span
+                  id="modelBadge"
+                  class="rounded bg-elevated px-2 py-0.5 font-mono text-[11px] font-semibold uppercase text-[#9A9AA8]"
+                >
+                  Auto
+                </span>
+              </div>
+              <p id="playerUuid" class="truncate font-mono text-xs text-[#9A9AA8]">
+                Arrastra para rotar · Rueda para zoom · Clic en el personaje para darle impulso
+              </p>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 rounded-lg border border-borderc bg-bg px-2.5 py-1.5">
+                <span id="beatDot" class="beat-dot"></span>
+                <span id="bpmBadge" class="font-mono text-xs font-semibold text-[#F4F4F6]">124 BPM</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3D Canvas Container -->
+          <div id="canvasStage" class="canvas-stage">
+            <canvas id="skinCanvas"></canvas>
+
+            <!-- Drag overlay hint -->
+            <div
+              id="canvasDropHint"
+              class="pointer-events-none absolute inset-0 hidden flex-col items-center justify-center bg-[#0B0B0E]/90 text-center"
+            >
+              <i data-lucide="upload" class="mb-2 h-8 w-8 text-accent"></i>
+              <p class="text-sm font-bold text-[#F4F4F6]">Suelta tu archivo .PNG aquí</p>
+              <p class="text-xs text-[#9A9AA8]">Se aplicará automáticamente al modelo 3D</p>
+            </div>
+
+            <!-- Floating Toolbar inside Stage -->
+            <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  id="boopBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-[#0B0B0E] transition-colors hover:bg-accentHover"
+                >
+                  <i data-lucide="zap" class="h-3.5 w-3.5"></i>
+                  Headbop!
+                </button>
+                <button
+                  id="pauseAnimBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-2.5 py-1.5 text-xs font-semibold text-[#F4F4F6] hover:bg-elevated"
+                >
+                  <i data-lucide="pause" class="h-3.5 w-3.5"></i>
+                  <span id="pauseLabel">Pausar</span>
+                </button>
+                <button
+                  id="rotateBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 rounded-lg border border-borderc bg-surface px-2.5 py-1.5 text-xs font-semibold text-[#F4F4F6] hover:bg-elevated"
+                >
+                  <i data-lucide="rotate-cw" class="h-3.5 w-3.5"></i>
+                  <span id="rotateLabel">Rotar: Off</span>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <button
+                  id="outerLayerBtn"
+                  type="button"
+                  class="rounded-lg border border-accent bg-surface px-2.5 py-1.5 text-xs font-semibold text-accent hover:bg-elevated"
+                  title="Mostrar u ocultar capa exterior (sombrero, chaqueta, mangas)"
+                >
+                  Capa 2D: On
+                </button>
+                <button
+                  id="resetCamBtn"
+                  type="button"
+                  class="rounded-lg border border-borderc bg-surface p-1.5 text-[#9A9AA8] hover:bg-elevated hover:text-[#F4F4F6]"
+                  title="Centrar cámara"
+                >
+                  <i data-lucide="focus" class="h-4 w-4"></i>
+                </button>
+                <button
+                  id="fullscreenBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded-lg border border-borderc bg-surface px-2 py-1.5 text-xs font-semibold text-[#F4F4F6] hover:border-accent hover:bg-elevated hover:text-accent"
+                  title="Pantalla completa (F)"
+                >
+                  <i data-lucide="maximize-2" id="fullscreenIcon" class="h-3.5 w-3.5"></i>
+                  <span id="fullscreenLabel" class="hidden sm:inline">Fullscreen</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Background Color Swatches + Presets Row -->
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-borderc bg-surface px-4 py-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold text-[#9A9AA8]">Presets:</span>
+              <button
+                type="button"
+                data-preset-skin="haka"
+                class="preset-skin-btn rounded-md border border-accent bg-elevated px-2.5 py-1 text-xs font-semibold text-[#F4F4F6] hover:bg-borderc"
+              >
+                Haka
+              </button>
+              <button
+                type="button"
+                data-preset-skin="sethbling"
+                class="preset-skin-btn rounded-md border border-borderc bg-elevated px-2.5 py-1 text-xs font-semibold text-[#F4F4F6] hover:bg-borderc"
+              >
+                SethBling
+              </button>
+              <button
+                type="button"
+                data-preset-skin="miku"
+                class="preset-skin-btn rounded-md border border-borderc bg-elevated px-2.5 py-1 text-xs font-semibold text-[#F4F4F6] hover:bg-borderc"
+              >
+                Miku
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold text-[#9A9AA8]">Fondo:</span>
+              <div id="bgSwatchesContainer" class="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-bg="#0B0B0E" class="bg-swatch h-5 w-5 rounded border-2 border-accent bg-[#0B0B0E]" title="Negro"></button>
+                <button type="button" data-bg="#18181B" class="bg-swatch h-5 w-5 rounded border border-borderc bg-[#18181B]" title="Carbón"></button>
+                <button type="button" data-bg="#1E293B" class="bg-swatch h-5 w-5 rounded border border-borderc bg-[#1E293B]" title="Pizarra"></button>
+                <button type="button" data-bg="#0F291E" class="bg-swatch h-5 w-5 rounded border border-borderc bg-[#0F291E]" title="Esmeralda oscuro"></button>
+                <button type="button" data-bg="#E4E4E7" class="bg-swatch h-5 w-5 rounded border border-borderc bg-[#E4E4E7]" title="Claro"></button>
+              </div>
+              <div class="flex items-center gap-1 border-l border-borderc pl-2">
+                <input
+                  id="bgColorPicker"
+                  type="color"
+                  value="#2E1065"
+                  class="h-6 w-6 cursor-pointer rounded border border-borderc bg-bg p-0"
+                  title="Elegir color personalizado de fondo"
+                />
+                <button
+                  id="addBgColorBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1 rounded border border-borderc bg-elevated px-2 py-1 text-[11px] font-semibold text-[#F4F4F6] hover:border-accent hover:text-accent"
+                  title="Guardar este color en la barra de fondos"
+                >
+                  <i data-lucide="plus" class="h-3 w-3"></i>
+                  Añadir
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right: Controls Sidebar -->
+        <aside class="flex flex-col gap-4">
+          <!-- Card 1: Search by Username OR Upload Skin -->
+          <div class="rounded-xl border border-borderc bg-surface p-4">
+            <div class="mb-4 grid grid-cols-2 gap-1.5 rounded-lg bg-bg p-1">
+              <button
+                id="tabUserBtn"
+                type="button"
+                class="rounded-md bg-elevated px-3 py-2 text-xs font-bold text-[#F4F4F6]"
+              >
+                Buscar Usuario
+              </button>
+              <button
+                id="tabUploadBtn"
+                type="button"
+                class="rounded-md px-3 py-2 text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]"
+              >
+                Subir Archivo
+              </button>
+            </div>
+
+            <!-- Panel: Username Search -->
+            <div id="panelUser" class="space-y-3">
+              <label for="usernameInput" class="block text-xs font-semibold text-[#9A9AA8]">
+                Nickname de Minecraft Java
+              </label>
+              <form id="searchForm" class="flex gap-2">
+                <input
+                  id="usernameInput"
+                  type="text"
+                  maxlength="16"
+                  autocomplete="off"
+                  placeholder="Ej. Notch, jeb_, Dream"
+                  class="min-w-0 flex-1 rounded-lg border border-borderc bg-bg px-3 py-2.5 text-sm text-[#F4F4F6] placeholder-[#6B6B78] focus:border-accent focus:outline-none"
+                />
+                <button
+                  id="searchBtn"
+                  type="submit"
+                  class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-xs font-bold text-[#0B0B0E] transition-colors hover:bg-accentHover disabled:opacity-50"
+                >
+                  <i data-lucide="search" class="h-4 w-4"></i>
+                  Buscar
+                </button>
+              </form>
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] text-[#9A9AA8]">Probar:</span>
+                <button type="button" data-quick-user="Notch" class="quick-user-btn rounded bg-elevated px-2 py-0.5 text-[11px] font-medium text-[#D4D4DC] hover:bg-borderc">Notch</button>
+                <button type="button" data-quick-user="jeb_" class="quick-user-btn rounded bg-elevated px-2 py-0.5 text-[11px] font-medium text-[#D4D4DC] hover:bg-borderc">jeb_</button>
+                <button type="button" data-quick-user="Dream" class="quick-user-btn rounded bg-elevated px-2 py-0.5 text-[11px] font-medium text-[#D4D4DC] hover:bg-borderc">Dream</button>
+                <button type="button" data-quick-user="Dinnerbone" class="quick-user-btn rounded bg-elevated px-2 py-0.5 text-[11px] font-medium text-[#D4D4DC] hover:bg-borderc">Dinnerbone</button>
+              </div>
+            </div>
+
+            <!-- Panel: Upload Skin File -->
+            <div id="panelUpload" class="hidden space-y-3">
+              <div
+                id="skinDropZone"
+                class="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-borderc bg-bg px-4 py-6 text-center transition-colors hover:border-accent"
+              >
+                <i data-lucide="image-up" class="mb-2 h-7 w-7 text-accent"></i>
+                <p class="text-xs font-bold text-[#F4F4F6]">Haz clic o arrastra tu skin (.PNG)</p>
+                <p class="mt-1 text-[11px] text-[#9A9AA8]">Compatible con 64×64, 64×32 y skins HD</p>
+                <input id="skinFileInput" type="file" accept="image/png,image/webp" class="hidden" />
+              </div>
+            </div>
+
+            <p id="statusText" class="mt-3 min-h-[18px] text-xs text-[#9A9AA8]">
+              Escribe un usuario o sube un archivo PNG.
+            </p>
+
+            <!-- Model Type Selector -->
+            <div class="mt-3 flex items-center justify-between border-t border-borderc pt-3">
+              <span class="text-xs font-semibold text-[#9A9AA8]">Brazos (Modelo)</span>
+              <div class="grid grid-cols-3 gap-1 rounded-lg bg-bg p-1">
+                <button type="button" data-model="auto-detect" class="model-btn rounded bg-elevated px-2.5 py-1 text-[11px] font-bold text-[#F4F4F6]">Auto</button>
+                <button type="button" data-model="default" class="model-btn rounded px-2.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">Classic</button>
+                <button type="button" data-model="slim" class="model-btn rounded px-2.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">Slim</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: Interactive Headbop & Animations -->
+          <div class="rounded-xl border border-borderc bg-surface p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-accent">
+                Animación Headbop
+              </h3>
+              <button
+                id="tapTempoBtn"
+                type="button"
+                class="rounded-md border border-borderc bg-elevated px-2.5 py-1 text-[11px] font-bold text-[#F4F4F6] hover:border-accent hover:text-accent"
+                title="Haz clic al ritmo de la música o presiona T"
+              >
+                Tap Tempo (T)
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" data-anim="headbop" class="anim-btn rounded-lg border border-accent bg-elevated px-2.5 py-2 text-left text-xs font-bold text-[#F4F4F6]">
+                Headbop
+              </button>
+              <button type="button" data-anim="headbop-cursor" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Headbop + Cursor
+              </button>
+              <button type="button" data-anim="handbop" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Bop de Mano
+              </button>
+              <button type="button" data-anim="headbop-hand" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Headbop + Mano
+              </button>
+              <button type="button" data-anim="headbop-walk" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Headbop + Caminar
+              </button>
+              <button type="button" data-anim="crouch-bop" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Shift Spam
+              </button>
+              <button type="button" data-anim="party" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Fiesta / Dance
+              </button>
+              <button type="button" data-anim="idle" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Idle
+              </button>
+              <button type="button" data-anim="walk" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Caminar
+              </button>
+              <button type="button" data-anim="run" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Correr
+              </button>
+              <button type="button" data-anim="wave" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Saludar
+              </button>
+              <button type="button" data-anim="none" class="anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Estático
+              </button>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <label for="bpmSlider" class="font-semibold text-[#9A9AA8]">Ritmo (BPM)</label>
+                <span id="bpmValue" class="font-mono font-bold text-[#F4F4F6]">124 BPM</span>
+              </div>
+              <input id="bpmSlider" type="range" min="60" max="200" step="1" value="124" />
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <label for="intensitySlider" class="font-semibold text-[#9A9AA8]">Intensidad Headbop</label>
+                <span id="intensityValue" class="font-mono font-bold text-[#F4F4F6]">1.0x</span>
+              </div>
+              <input id="intensitySlider" type="range" min="0.2" max="2.0" step="0.1" value="1.0" />
+            </div>
+          </div>
+
+          <!-- Card 2.5: Customizable Minecraft Particles -->
+          <div class="rounded-xl border border-borderc bg-surface p-4 space-y-3.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-accent">
+                Partículas Minecraft
+              </h3>
+              <button
+                id="particlesToggleBtn"
+                type="button"
+                class="rounded-md border border-accent bg-elevated px-2.5 py-1 text-[11px] font-bold text-accent"
+              >
+                Activas: On
+              </button>
+            </div>
+
+            <!-- Particle Type Pills (12 Minecraft types) -->
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" data-particle="xp" class="particle-btn rounded-lg border border-accent bg-elevated px-2.5 py-1.5 text-left text-xs font-bold text-[#F4F4F6]">
+                Orbes de XP
+              </button>
+              <button type="button" data-particle="note" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Notas Musicales
+              </button>
+              <button type="button" data-particle="heart" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Corazones
+              </button>
+              <button type="button" data-particle="enchant" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Encantamiento
+              </button>
+              <button type="button" data-particle="portal" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Portal del End
+              </button>
+              <button type="button" data-particle="flame" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Llamas
+              </button>
+              <button type="button" data-particle="soul_flame" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Fuego de Alma
+              </button>
+              <button type="button" data-particle="cherry" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Pétalos Cerezo
+              </button>
+              <button type="button" data-particle="totem" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Totem Pop
+              </button>
+              <button type="button" data-particle="redstone" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Redstone
+              </button>
+              <button type="button" data-particle="crit" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Críticos (Estrellas)
+              </button>
+              <button type="button" data-particle="gem" class="particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Diamante / Gem
+              </button>
+            </div>
+
+            <!-- Base Movement Pattern -->
+            <div class="space-y-1.5 border-t border-borderc pt-3">
+              <span class="block text-[11px] font-semibold uppercase tracking-wider text-[#9A9AA8]">Movimiento Base</span>
+              <div class="grid grid-cols-4 gap-1 rounded-lg bg-bg p-1">
+                <button type="button" data-motion="float" class="motion-btn rounded bg-elevated px-1.5 py-1 text-[11px] font-bold text-[#F4F4F6]">Flotar</button>
+                <button type="button" data-motion="orbit" class="motion-btn rounded px-1.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">Órbita</button>
+                <button type="button" data-motion="rain" class="motion-btn rounded px-1.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">Lluvia</button>
+                <button type="button" data-motion="attract" class="motion-btn rounded px-1.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">Atraer</button>
+              </div>
+            </div>
+
+            <!-- Bop-Synced Effects (Multi-toggle) -->
+            <div class="space-y-1.5 border-t border-borderc pt-3">
+              <span class="block text-[11px] font-semibold uppercase tracking-wider text-[#9A9AA8]">Efectos en cada Bop</span>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" data-fx="burstBack" class="fx-btn rounded-lg border border-accent bg-elevated px-2.5 py-1.5 text-left text-[11px] font-bold text-accent">
+                  Expulsar detrás: On
+                </button>
+                <button type="button" data-fx="beatGlow" class="fx-btn rounded-lg border border-accent bg-elevated px-2.5 py-1.5 text-left text-[11px] font-bold text-accent">
+                  Brillar en Bop: On
+                </button>
+                <button type="button" data-fx="shockwave" class="fx-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                  Onda expansiva: Off
+                </button>
+                <button type="button" data-fx="spinBoost" class="fx-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                  Impulso giro: Off
+                </button>
+              </div>
+            </div>
+
+            <!-- Particle Color Mode & Beat Sync -->
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-borderc pt-3">
+              <div class="flex items-center gap-1.5">
+                <button
+                  id="particleColorModeBtn"
+                  type="button"
+                  class="rounded border border-borderc bg-elevated px-2 py-1 text-[11px] font-semibold text-[#F4F4F6] hover:border-accent"
+                >
+                  Color: Original
+                </button>
+                <input
+                  id="particleColorPicker"
+                  type="color"
+                  value="#22C55E"
+                  class="h-6 w-6 cursor-pointer rounded border border-borderc bg-bg p-0"
+                  title="Elegir color personalizado para las partículas"
+                />
+              </div>
+              <button
+                id="particleBeatSyncBtn"
+                type="button"
+                class="rounded border border-accent bg-elevated px-2 py-1 text-[11px] font-semibold text-accent"
+              >
+                Sync Beat: On
+              </button>
+            </div>
+
+            <!-- Sliders: Count, Speed, Size -->
+            <div class="space-y-2.5">
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <label for="particleCountSlider" class="font-semibold text-[#9A9AA8]">Cantidad</label>
+                  <span id="particleCountValue" class="font-mono font-bold text-[#F4F4F6]">32</span>
+                </div>
+                <input id="particleCountSlider" type="range" min="10" max="80" step="2" value="32" />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <label for="particleSpeedSlider" class="font-semibold text-[#9A9AA8]">Velocidad</label>
+                  <span id="particleSpeedValue" class="font-mono font-bold text-[#F4F4F6]">1.0x</span>
+                </div>
+                <input id="particleSpeedSlider" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center justify-between text-xs">
+                  <label for="particleSizeSlider" class="font-semibold text-[#9A9AA8]">Tamaño</label>
+                  <span id="particleSizeValue" class="font-mono font-bold text-[#F4F4F6]">1.0x</span>
+                </div>
+                <input id="particleSizeSlider" type="range" min="0.5" max="2.0" step="0.1" value="1.0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3: Capes & Elytra -->
+          <div class="rounded-xl border border-borderc bg-surface p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-[#9A9AA8]">
+                Capa / Élitros
+              </h3>
+              <div class="grid grid-cols-2 gap-1 rounded-lg bg-bg p-0.5">
+                <button type="button" data-back="cape" class="back-btn rounded bg-elevated px-2.5 py-1 text-[11px] font-bold text-[#F4F4F6]">Capa</button>
+                <button type="button" data-back="elytra" class="back-btn rounded px-2.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">Élitros</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" data-cape="none" class="cape-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Sin capa
+              </button>
+              <button type="button" data-cape="original" class="cape-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Original
+              </button>
+              <button type="button" data-cape="mojang_cape" class="cape-btn rounded-lg border border-accent bg-elevated px-2.5 py-1.5 text-xs font-bold text-[#F4F4F6]">
+                Mojang
+              </button>
+              <button type="button" data-cape="legacy_cape" class="cape-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]">
+                Legacy
+              </button>
+            </div>
+
+            <label
+              for="capeFileInput"
+              class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-borderc bg-bg px-3 py-2 text-xs font-semibold text-[#D4D4DC] hover:border-accent hover:text-[#F4F4F6]"
+            >
+              <i data-lucide="upload" class="h-3.5 w-3.5 text-accent"></i>
+              Subir capa PNG propia
+              <input id="capeFileInput" type="file" accept="image/png,image/webp" class="hidden" />
+            </label>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <script>
+      const PRESETS = {"haka": "data:image/png;base64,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", "sethbling": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAABGdBTUEAALGOfPtRkwAAACBjSFJNAAB6JQAAgIMAAPn/AACA6AAAdTAAAOpgAAA6lwAAF2+XqZnUAAAFSElEQVR4nGL8//8/Az7gLsKIV8GGDTPA9Os3n1DERUX4wDSnTTojXgsIgFt29v/VBHmwy73/wqB26CBF5gMEEBMlmmEA3fO4xMgBuDxPSI5YABBAJAWAhCAEIwN8HqVWINASAAQQ0QGA7HH0QBjKACCAKM4CqSllZMkNFgAQQEQHwIv32NlDHQAEEEkpAORxbJ7HFtNDIfZBACCAqFILgACyh6npeVBVR44csQAggBjdhBnwNwQYcBd61MgKO629iFIH8qz8bCOGBydOMDDOZaNKFQgCAAHEQkgByPMLb0PC6NGGbjAtF1AKpuNVGaleHqDHKsijILH/yb8Y2NX7GNTVGRhuMlgx3Jr7BS6Hrp4UABBAOAMAFuvN3V1gWlFcguHa2kY4+/7LF2C52lJIcic3ILAlY+TWHbgliNbaU48/Dgx9TDkQH1eA4BIHCCCMAIB5XEQMQsOatCDALCSPohYkB1MHA5SkCGzNWnxNXXQ5GB8UEDAxXOUETBwggOABgOzx9tnbGf6+e8hQU54B9vSNKYkMN/cvAIuBAIgNElNyCgfzWzpngNVVpnrCLSA2IA4+fceQevcy3vY80K7/MLtg4N6+lQwaOfOx6oMFxGxl3f/20kJ47QcIIHAAoMc6yKMgD4ECQt0xASy2HUXbCQbPZqAIEN/cvx2uB2bGm1cQM0GBAKOxAZBc6m38ngdmt/+Y9jNA7Zf4D8yKOPUTClgQAAggcADAHAhzMMxDyEkebCEOAPM8yOO0aiThs58SABBAKNXg7DldKJKgPA4KBFgqQAewbIHe6UFuB8C6ywEBGShqYOLEdJdhqQAd4It9YgFAADGijwfI+dX9//jxIwM/Pz8DiDZ4vBRF/uC9N3gtBRVApp8g+e403zswjcw3ZTRgYPj4iIGBXw4r/fHCevye8vdGcfCDOf0ML1+9BbPFxYQZFETVSAoUgADCqAWQPQ+iGR6TYhykeuEX0AWzZcukwTR/11OIHONZBoaHuD0PpkkEMM/D2AqipOkHCCCMAED2PIiOd9Ig2VEqmopQ1i9U/o2z+D0PoukMAAKIYApYuO8GinwSAQNB9evZnZvAbM4bkAA4+5ANIscHrHs/UTcFgJI9chYgFQAEECOfXd5/kOX8croYnkemYQ5EFz/9/wKGoeB8DgQwOXQ+OnARsAfTtVfXg+lm7UAwvefDQcrb/Bu34i0TAAKIBeIRzJjHpDGzB7iM+IBpKFgcCA5ehRSC/NoQPja1IAAOYCCANVpKoHx6AIAAYoFZjt/zH+EOxSYOAqAWHQx8/HQZxZKPjyD8g58RapBbaLAAgwUQMp/SLq8aAXmAAKI4BcBiGRl8mMvJwGDkyyBguAqFP0elDa4GJcAYP6KIIfNTdUgvF0gBAAFEcQoA5VdQKX/n+n0wDSoAA+++ZxBm2Ay35C2UX8KrwmDs7gdXC6MZoIUmzCxkvv37gxR5kFAKAAggJlhyI5QCcAUSskdANMiDym0cDALJ38EFKwjD+Ng8D9MDUoeNT2sAEEAU1wLw/IoFIKcucgGoJqAEEJo5AgggFljjg5gyANxUhZZ7cJoBe6AgBw5hs3HTyGUFWQFAQB4ggBjtFIXBbesLfLZ4FRp8OoxVnJA+SsGupZQNsJprW+JNAQABxAJv6u7D7kEYwNUkvnAbRwoAVn3gbAWqAnFkHWJoclp3pACAAII3hWEeBDV9sbFxAZwegHkenxoiaGDvjuHB61tgc0BsbICQPD4AEEAsGgo8DDcefGEA0bCAwMZGVgNigwCI//E2Hg9AA4GSMoAYj5HjcRgACDAAgIVOwz44YuIAAAAASUVORK5CYII=", "miku": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABmJLR0QA/wD/AP+gvaeTAAAACXBIWXMAAAsTAAALEwEAmpwYAAAM4ElEQVR42tVbfXBU1RX/PRrMB7MLCcnCyu4aspNIE0LYvG1EBhu+RD4mnZJBGEyVcYRxBpu0gqC2lDoWkZEyI8Roa3AYq0iBNHRg5EMoarFV4j4CgURMSFizS1dCSGLS5kOz7/aPt/fm7st7m83HKjkzmXf33vPuu+fcc84995wT4ct3iomz8J+YMH8yepckw36pBdf/dRo3KisEALDmFxLj0iLEOqxIju+EuzUOANBV6UH78T2oWp8LAGjy+cCDyWwGAMQvXCFgGHBrbrWrwFgm+shV6fKxA04AyMxb7TIL08T97Sukub+4S2w/vgee8uKg79B1V69NDfn9MSazGanzcmFcWgSTzYIVuSISLHaGYFxahPbje4JeosQblxZpEs/3OaVuwvdnn2slADDzTBMBgKwTXjY+o7yeZB6qJQCQsb+aZPylisw3bAsiHgAuHzvg9JGr0nzDNjFAoKRBmzQQ8QAQFWexoWdZFmIdVkya+F+ItwXcU7cIy3EAABjxXZUeuB1WdFV62Mvtx/cAAQnQA5cYI4gV/yNSzjgh+5M2cmHOBGVRRFYQ/H38IX4Zl1emKeN+GdWPzdAlgGeIp7zYqR7X6tOUABgNTLx/Pm4KpqfZMWdyDkOQr5/HxtXz0FZSAN/an6KtpABtJQXYuHoe5OvnwxJjhfhv+ogPEKjwQe5DlGVMf6+G0Hb6WxcYd6Y4cgj/hxGCMdF3/1jY2ONFWUqCsC7JJMQbDMLZR9YMahKq73p9CvHjBceHzWzhlHCeAcQv48oj6QJt1zyRLSDCIABAa0cHiTcYND9mzS8kvD2IdVhx86VNbPza9kfR6W3UnDzOYsP9LffiwuzxbO6sUz5y6SGzMONYI6nKswkz/naNEL8fl1feK2S8W03g96N6zQwhvVQiNevE74cBoYA/BQCwk4AawmvbHw35fvS0nBEhYkVDCylLSRDU7WGrwEAI6l0//8zvAQCxDiuMS4vQ6W3UlAC9/qECPX7V7eFClFPqJnQ3qVGb8NR+tuO81adt+ox1WPEgAieDG2grKVC4OvU+xjin1E2S4zuDFs7/PrGxXppv2CZePnZACLX77tbg9kBSkJm3mpzt2CIlfZThtOYXkgnfNYN+IzNvNWkbmwhPebEQRQkBirBu/GUAwLspClGxDmvgGCxix16wX1DEGNFV6cGm3zwHACj9JpMxkAdKOP+7wFgmggSf42pxpyrHt90O60BqIRUYy0RrfiHZU5ONX8a+wb7R4q2XXutaJBblFxKBOipdlR62gxOe2t+P2CrVeT/HncXGKJ6WBGkRzsMXZ2/389ao1JSlJAi8hE767U4AwM2XNjEJc4kxAmWMS4wJmidjbx2hG6Qeo/NG0QWe57w9Shjv6sZZbEEL/wSXgPW5QYzQ2nF3a5ym6PfBbQkAjkzbR7amftBPzwPESwBEXv2UviKRx83MW00A4MW6RVh+9XHqIYohbQAVJwBMhHcd+DCI8MRZCueba14EACSmb1V+f7aJMWLG6x9z7ytqQz1HqiJuTipof/XaVCcnmooEKWMSJdRTXuy05he6uio9QX6/FXBRce+q9Ihtgfcp0Lkz9tYRp9RNqBTQ3a9emypEUR03Li3Cku6TMJnNWLM+l+144qydePP4y9hWQwD0AgBsf9yOLekCEmc9j+bPNnEqIqPJ58MuJkVFQc9Yx05+B5kNUQM/Rl1aT3mx0wq4eBeXtqmKDOkUOLM8DQuPUFE394m70QAASJ2Xi8WZk7AreiyA68zoLU77DqnzchlenMWGTm8jTGYzqtabmWrQ+dULVV+ytqZ+gIsd+wAAM68/jraSAnGKI4ckWOzsIqTn37cf3yMCwMXxyvvzLduAq2E6Qq1nyojae6NEob2DneVqGxDUr4GvdTtceKQWxqVFKI8+yVzlOe4siVcDa34h4a+2ASYg1DGp927G3joXgJDXZUHr/Gzx1iPBYkeLtx7y+lVB4751G0MupOc/X5AKX4+imA0NAAAxJQUAkGOOBto7kP1JPPqO3z7DdmFO64CeY8/VCgKjAWjvCNqIgeIOkxe+SL4+s5XhmO57jjSd3yH08wSpIaJMAIDEoy4kHnWFJ1OBhUkNDVjSfQNLum8wRlAJKY8+iej3T6Gr0oOuSg+i3z+F8uiT4XmOVNoCxMdZbP2kUwu+PrNVmJT7OwIASbMU4gEoxyAPdOcpExKPAs0/czJG+EbIBT2QT5Df09ceClC7Ey7c/PgPQtL9z5Fbn+4QdO8C/M4PSQICOySmpOBEzBSciJnCVABGA+IsNpjMZuT3LEasw4pYhxX5PYthMpvD2kkqYQDg/vx82BIAAEn3P09ufbpDSHI+Q3SN4FB2IfncOWVBDzwAGA2o8PVgepodV2rrITU0YM3iB3Gltp7ZAC38UDaDN7KMySobwJgQGFPbEtPs50nTv19mfRNn/IrcrtotRIXLPT1IPncOH8XcxdqHshdgepq9H970NDsqauux8oI2/pXa+iDiKX6O2aCp/5R4Gns0qZmgPoU44gHgdtVuxQaM5JV1ODA9zQ6poaE/8ziRH4wRVkNiziaCXhnE7wf8fhBZRktNiRA11+/Xnaup0asdArNZ0NTohclmwaHsBZh74R8AgEPZCxgRdEcB4EptPSNQja8mmOJSpiT/9U2YbBa2Htrut77rX8EUgpbmip2ax2SU/Nrf9aMlKt+axS4tdozx1kO22IEXnmWEUxF+++TpPsMXAL7v2QlT+43rruH1g8p3AuuRuZC9en10rEVj3YkzNxAiK7sv+/0Qev1oufamEBXq4/yRyPcNBGJKSpAUaNkErR3XGgt1Sun5MFpAiJ/pfRCDtV5q8dbDVrx5WPocTl84oEVsi7dek9gEi539qeH2pd3aKqD30cbCV3QXFYrTWoZtIKBSwKuF1u7zDAl3Dey99KcIev0gfj+IXwb8Mto8+0KrgN5HeNXIGfet8sy0APhWOYI6vOg0WIKIiOvwsnOd4XLHW0XAZxBTUoJ8hrKVs9nFqcnnC8o36OUjASD+2IHgRftltNT+SYif+gRpc78lTLj7MQIAAo2ihMsAfgfU7Ug8z254VDPxMiADwkzK6kqArXgzUPhKSCmINPEJFjuSf3KfvhM2CCcuPmUdgV8GkXsh98oQZD++ufmeMEZtUOjvi8ufhJ6B5P8SLHZsyauL2FMLhuK8tTaUCq1fvSUQv4x23zsC6ZXDywwNFjL21hEagHj1cDkBgF8/nC/QAESU9YLU1OgVeWeKe0q+dRudGO1gzS90UeIB4NXD5cSaX+i6E9c6JhKTVr29XQyn706AqEhMWtbdhTWLH8S4W0oVyIqYWJR1dwEAzKW7XCabRdQQf5hsFunSQ6u+XxUwl+5iopl16qDLXLqLZJ06SOhTAz/kOIXSW01kmbuSZJ06SEoDjNCzGXwKng9a0szOqIVl7kqyzF0Zkgin1K1JKE1mjEobMJogogzwflkbNi6/206pm1yLHjv6GRAOE1xijHAteiyS4ztZ+pq21RndUceAUMEWHjLTJwPBWVwx0De6JeBHy2ePyDyZeasJf2njy+TUZXOhLncR8QPOSRcJAHaVpXGAeINBuOn/Vpp0o0kElEo0ej3mcZ/GNM0CiuT4TkDqJj0vPI57d5fg4TOLsMGr5AlpkIfHpzlEyoRwcokRkQAa+Wnt6CCHshcw4vWiQqnRCh2lSWPx6uFy0trRQUqTxrKxgW6jP7gnuGNiYCMmTsVpELzLjV213Q3SbOqPH8AFgJu3BSQHCkb2Gb/DuO4urIiJBQDU9QiQ169CXd1pbL9nExJ3qGyMKmo9hosYQx0QGQwMpxy19FaTsouc96fVx485pe5++Oq+O86D413jKY4cwj9LbzWF1cePqfspfqRpHfFzlhojGiyhmWUKA9YXcPl/Pu83UhWnEb8NqtPrgJNlltXMCAmBTPJQI0A/GAN4q51gsQNHXUOuL9ArzxkVEsA/w64t4KG9gxHu/vz892cDsk4dJHpBCq1gRs3Ue4a1AL7KQ53jZ+0AQ/ixkbIJw56k52rFsCx1UI6fVolo5PfV0jFSDBi2CkTEQA22JuCHZED69a/69fE5fC3gVSgIVDl+vh5AXRtwxzBgzOsH+1+DB/DTaZ5fq/5Anf/nawOaR/AOELHL0GAWGApX7xKklxq/o+IBtuLNumm1cPyIgXL/asap7y7q+AAfI1DHCyKSF2gsfGVASQhV6TGYGgAtwgNMIi3eemzJq8PhhR8ExQ/4eEFEPMFw1IDinN0Q/F9n6vy/Xm1AvM51N1T5jNZYRCRgJOyDmhm6cUdVMTcfE0gEsB0A6k5DXr9KM14ghBIr+h/k4YogJdJWvDlkiQ0Prp1PD4mZEXWEZh75MwDgRrJjSCrQsvzJIekz71xF8gLEw/8BChfkub7/odAAAAAASUVORK5CYII=", "mojang_cape": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAAAAXNSR0IArs4c6QAAAAZiS0dEAP8A/wD/oL2nkwAAAAlwSFlzAAAOwwAADsMBx2+oZAAAAAd0SU1FB98KBgsrL5GTbPYAAAO0SURBVGje7ZhRb9tUFMd/x4ldJ3W2rmNDpXSh1GopmjYRaS/wtkfEA4I3vkE/AS/srS98EcQLEkj7ApMmXhAIpkmlI10o1ZZtsHZrEje1E18eEjt2GmjT2iETOVFkX9/r63v+53/+99iilFJfzy3xV7NBw3N5jCJqbyBM6wavmdP89uJPTmK3DvYRETnJ2G/ml2MPfNb2eKRrYXt9Z+tE8wAopRRDWvZLa5aPL72JUZjldvUhNkKtC0IBIW9McfPiPK53yHZmj99b7rGTrpnWsOvg00cPhP/AsgCbtT1WChf4aO5tblcfho477mHo/GZtL7ypisLTBKGzZtUFLGgv+Gpox/uZ0M+IYZgwNABFfYqfn1d5rhSfFN+NDfhue4OLIrwzfZ6NZgOAlqYRrkZAlKC6v7PaakaPtYvuITfaPh+ef129//KppAKAaeax2y2uuE3u/vErADnDRM9k+cCaodVuDcq4MOY+Kox+r2/4FAhYoOtGeD2PhXNQxzBMvk8BhGxwYk2fo+772IBVmAGg2XTCPgBqu5Fbu/RXoInQkx+VyMLs8k8AbBSvpqoB2j91NJsOppnnerV8vPrGWpKI82W7RNkusbp9n3zOGg0AVmEGqzBDvfYixoDjXJdI+yw68KztHbkWZUCQBomnQBDtlcq9WOcvczabi9dYqdxjc/Ha0btFwvCLgK8CVTjbGst2KUyBsl3C89zUGJAFaLVbR5wHYvSPs6EngFHGJ+F8FISo5XMdMUwFgH6LRnsQMNDZ9hzdIOe6aLGi7/QgBBWg57noujESFmj/5rzj1AZSXwQcQ0ekV/z0F6FfLCwNjcL6zpbccZ0jQhgAkYYODNwFHKfWoV2+EGrB4Nq7A0ZDzyIpFrJBOqSxG2gAB8qPOR84HgWjHhkTZULnqIWMaOiZMy0oSIMg8tHop5YCeqT8fO9pBYDZC5dDFvTXAg29Ix2+Ut1zRfgiliAVghTorw4TF0FPKSrLN1h88ENM+C5FtsN45LuZ39kMQucdQ0f5fiILC4Qw7aowC5CbypEx8zy+fpO2UtSdfaz8ud7LTr5AruVCvVMgLTfT25fXd7aEhSX1mZgxMQRY3b7Pj5ffShaAz+u7xw5a6B5LQ0x864qdODhpMEBjDG3e88M0SFsMxxKAtScV+Uo1Y5HfKF4dXSU4Niww4OX+bqrP0cYVgLUnFbnjOnxrZnHdZuyfpMlpvqSeaGKRkX/kPI0vY8uAUdkEgP87AKlpwIQBEwAmAEwAmADwCtjfoQqR5ngm/9sAAAAASUVORK5CYII=", "legacy_cape": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABYAAAARCAMAAADub6yxAAAA0lBMVEX/////1ABVTEabaElUS0RRRABTSkN3XlGZZkiaZkmYZEadakxSSUKcaEuYZEebaEqXZEVVTEVWTEd1XE90XE6caEydaE2ZZUhUSkVXTkhyWkxQRkFQR0BXTUhRSEGWYkSZZkeebE9zWk10W06VYEKebE1PRj9VS0ZZUEpbUUx2XlCXZEabZ0qdak2ebE6fbVCfblFORT5YTklZT0pvVkhvV0lwWElwWEpxWUt2XVB4YFJ5YlSVYUSVYkOXY0WYY0WXY0aZZEWbZ0ucZ0qcakuea07+CkcAAAAAAXRSTlMCrui5SgAAASlJREFUeF4tj1VuxVAUA89FhjDnIUOZmfe/paYwn5ZljQHK16CDVqp008g9m8+n99wBFLp88Us/lotSzYXImrtZljaw8KRwXwejI62ypDvH7YrTSwj5cRFMcYqMNxnH9IKPRqs5KEXKMtcayVyJ2sbbNklwA+OIoIGcISVTHMeYVr0VcKTQPxG5jWsadzjh9zD+KTPGEFJRSivb49i2Owh6SIuFZ4iYlPINpXbUC4gCQk6RU8P0R2rpejvY2CGOEDoY4pbjkD/EZ1XHLcYC9j/bfvp2gqJ9Y/lg11b1DLRk6BdGfIOTitOY1ilIV7BfiDy64oP2BmMrwExy4zR5lMTJm+E4TSjG1zCVhEzURLowWWZJv645xZ0AEgovzbGfnkiSZvNZJnYiFd8lbhkM/J2mmAAAAABJRU5ErkJggg=="};
+
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+
+      const state = {
+        animMode: "headbop",
+        bpm: 124,
+        intensity: 1.0,
+        modelPref: "auto-detect",
+        resolvedSlim: false,
+        outerLayer: true,
+        paused: false,
+        autoRotate: false,
+        backEquipment: "cape",
+        currentSkinSrc: PRESETS.haka,
+        currentCapeSrc: PRESETS.mojang_cape,
+        originalCapeSrc: null,
+        activeSkinBlobUrl: null,
+        activeCapeBlobUrl: null,
+        audioEnabled: false,
+        pointerX: 0,
+        pointerY: 0,
+        smoothPointerX: 0,
+        smoothPointerY: 0,
+        boopImpulse: 0,
+        lastBeatIndex: -1,
+        tapTimes: [],
+        animProgress: 0,
+        bgColor: 0x0b0b0e,
+        customBgColors: [],
+        particles: {
+          enabled: true,
+          type: "xp",
+          motion: "float",
+          count: 32,
+          speed: 1.0,
+          size: 1.0,
+          useCustomColor: false,
+          customColor: "#22C55E",
+          beatSync: true,
+          beatPulse: 0,
+          fx: {
+            burstBack: true,
+            beatGlow: true,
+            shockwave: false,
+            spinBoost: false,
+          },
+        },
+      };
+
+      // DOM elements
+      const canvasStage = document.getElementById("canvasStage");
+      const skinCanvas = document.getElementById("skinCanvas");
+      const canvasDropHint = document.getElementById("canvasDropHint");
+      const playerNameEl = document.getElementById("playerName");
+      const playerUuidEl = document.getElementById("playerUuid");
+      const modelBadgeEl = document.getElementById("modelBadge");
+      const statusTextEl = document.getElementById("statusText");
+      const beatDotEl = document.getElementById("beatDot");
+      const bpmBadgeEl = document.getElementById("bpmBadge");
+      const bpmSlider = document.getElementById("bpmSlider");
+      const bpmValueEl = document.getElementById("bpmValue");
+      const intensitySlider = document.getElementById("intensitySlider");
+      const intensityValueEl = document.getElementById("intensityValue");
+      const usernameInput = document.getElementById("usernameInput");
+      const searchForm = document.getElementById("searchForm");
+      const searchBtn = document.getElementById("searchBtn");
+      const skinDropZone = document.getElementById("skinDropZone");
+      const skinFileInput = document.getElementById("skinFileInput");
+      const capeFileInput = document.getElementById("capeFileInput");
+      const toastEl = document.getElementById("toast");
+
+      let toastTimer = null;
+      function showToast(msg, isError = false) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove("hidden", "border-borderc", "border-rose-500", "text-rose-300", "text-[#F4F4F6]");
+        if (isError) {
+          toastEl.classList.add("border-rose-500", "text-rose-300");
+        } else {
+          toastEl.classList.add("border-borderc", "text-[#F4F4F6]");
+        }
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2800);
+      }
+
+      function setStatus(msg, isError = false) {
+        statusTextEl.textContent = msg;
+        statusTextEl.className = isError
+          ? "mt-3 min-h-[18px] text-xs font-medium text-rose-400"
+          : "mt-3 min-h-[18px] text-xs text-[#9A9AA8]";
+      }
+
+      // Optional synthesized beat pulse (Web Audio API)
+      let audioCtx = null;
+      function playBeatSound(isDownbeat) {
+        if (!state.audioEnabled) return;
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return;
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = isDownbeat ? "sine" : "triangle";
+          osc.frequency.setValueAtTime(isDownbeat ? 135 : 95, now);
+          osc.frequency.exponentialRampToValueAtTime(38, now + 0.09);
+          gain.gain.setValueAtTime(isDownbeat ? 0.22 : 0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } catch (_) {}
+      }
+
+      function triggerBeatDot() {
+        beatDotEl.classList.add("pulse");
+        state.particles.beatPulse = 1.0;
+        emitBopBurst();
+        setTimeout(() => beatDotEl.classList.remove("pulse"), 95);
+      }
+
+      // ================================================================
+      // THREE.JS MINECRAFT 3D SKIN & CAPE ENGINE
+      // ================================================================
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(state.bgColor);
+
+      const initRect = canvasStage.getBoundingClientRect();
+      const camera = new THREE.PerspectiveCamera(
+        42,
+        Math.max(1, initRect.width) / Math.max(1, initRect.height),
+        0.1,
+        500
+      );
+
+      const renderer = new THREE.WebGLRenderer({
+        canvas: skinCanvas,
+        antialias: true,
+        preserveDrawingBuffer: true,
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(Math.max(240, Math.floor(initRect.width)), Math.max(300, Math.floor(initRect.height)), false);
+
+      // Clean studio lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.78);
+      scene.add(ambientLight);
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.45);
+      keyLight.position.set(18, 30, 26);
+      scene.add(keyLight);
+      const rimLight = new THREE.DirectionalLight(0xffffff, 0.22);
+      rimLight.position.set(-20, 12, -24);
+      scene.add(rimLight);
+
+      // Orbit camera state
+      const orbit = {
+        theta: 0.32,
+        phi: 1.46,
+        radius: 58,
+        targetTheta: 0.32,
+        targetPhi: 1.46,
+        targetRadius: 58,
+        targetY: -3.5,
+        isDragging: false,
+        lastX: 0,
+        lastY: 0,
+        downX: 0,
+        downY: 0,
+        pinchDist: 0,
+      };
+
+      function updateCamera(immediate = false) {
+        const k = immediate ? 1 : 0.18;
+        orbit.theta += (orbit.targetTheta - orbit.theta) * k;
+        orbit.phi += (orbit.targetPhi - orbit.phi) * k;
+        orbit.radius += (orbit.targetRadius - orbit.radius) * k;
+        const sinPhi = Math.sin(orbit.phi);
+        camera.position.set(
+          orbit.radius * sinPhi * Math.sin(orbit.theta),
+          orbit.targetY + orbit.radius * Math.cos(orbit.phi),
+          orbit.radius * sinPhi * Math.cos(orbit.theta)
+        );
+        camera.lookAt(0, orbit.targetY, 0);
+      }
+      updateCamera(true);
+
+      // Exact Minecraft UV mapping helper for BoxGeometry (BufferGeometry in r128)
+      function setMinecraftUVs(geometry, u, v, w, h, d, texW, texH) {
+        const toFace = (x1, y1, x2, y2) => [
+          new THREE.Vector2(x1 / texW, 1 - y2 / texH),
+          new THREE.Vector2(x2 / texW, 1 - y2 / texH),
+          new THREE.Vector2(x2 / texW, 1 - y1 / texH),
+          new THREE.Vector2(x1 / texW, 1 - y1 / texH),
+        ];
+
+        const top = toFace(u + d, v, u + d + w, v + d);
+        const bottom = toFace(u + d + w, v, u + d + w + w, v + d);
+        const left = toFace(u, v + d, u + d, v + d + h);
+        const front = toFace(u + d, v + d, u + d + w, v + d + h);
+        const right = toFace(u + d + w, v + d, u + d + w + d, v + d + h);
+        const back = toFace(u + d + w + d, v + d, u + d + w + d + w, v + d + h);
+
+        const uvAttr = geometry.attributes.uv;
+        // Three.js BoxGeometry face order: +x (right of viewer = character left), -x (character right), +y (top), -y (bottom), +z (front), -z (back)
+        const setFace = (faceIdx, corners, flipY = false) => {
+          const i = faceIdx * 4;
+          if (!flipY) {
+            uvAttr.setXY(i + 0, corners[3].x, corners[3].y);
+            uvAttr.setXY(i + 1, corners[2].x, corners[2].y);
+            uvAttr.setXY(i + 2, corners[0].x, corners[0].y);
+            uvAttr.setXY(i + 3, corners[1].x, corners[1].y);
+          } else {
+            uvAttr.setXY(i + 0, corners[0].x, corners[0].y);
+            uvAttr.setXY(i + 1, corners[1].x, corners[1].y);
+            uvAttr.setXY(i + 2, corners[3].x, corners[3].y);
+            uvAttr.setXY(i + 3, corners[2].x, corners[2].y);
+          }
+        };
+
+        setFace(0, right);
+        setFace(1, left);
+        setFace(2, top);
+        setFace(3, bottom, true);
+        setFace(4, front);
+        setFace(5, back);
+        uvAttr.needsUpdate = true;
+      }
+
+      // Materials & Textures
+      const skinCanvas2d = document.createElement("canvas");
+      skinCanvas2d.width = 64;
+      skinCanvas2d.height = 64;
+      const skinCtx = skinCanvas2d.getContext("2d");
+
+      const skinTexture = new THREE.CanvasTexture(skinCanvas2d);
+      skinTexture.magFilter = THREE.NearestFilter;
+      skinTexture.minFilter = THREE.NearestFilter;
+
+      const innerMat = new THREE.MeshStandardMaterial({
+        map: skinTexture,
+        roughness: 0.9,
+        metalness: 0.0,
+        side: THREE.FrontSide,
+        alphaTest: 0.1,
+      });
+
+      const outerMat = new THREE.MeshStandardMaterial({
+        map: skinTexture,
+        roughness: 0.9,
+        metalness: 0.0,
+        transparent: true,
+        alphaTest: 0.1,
+        side: THREE.DoubleSide,
+      });
+
+      const capeCanvas2d = document.createElement("canvas");
+      capeCanvas2d.width = 64;
+      capeCanvas2d.height = 32;
+      const capeCtx = capeCanvas2d.getContext("2d");
+
+      const capeTexture = new THREE.CanvasTexture(capeCanvas2d);
+      capeTexture.magFilter = THREE.NearestFilter;
+      capeTexture.minFilter = THREE.NearestFilter;
+
+      const capeMat = new THREE.MeshStandardMaterial({
+        map: capeTexture,
+        roughness: 0.88,
+        metalness: 0.0,
+        transparent: true,
+        alphaTest: 0.1,
+        side: THREE.DoubleSide,
+      });
+
+      // Player Rig Hierarchy
+      const playerRoot = new THREE.Group();
+      scene.add(playerRoot);
+
+      // ================================================================
+      // MINECRAFT PIXEL-ART 3D PARTICLE SYSTEM
+      // ================================================================
+      const particleGroup = new THREE.Group();
+      scene.add(particleGroup);
+
+      const PARTICLE_PALETTES = {
+        xp: ["#A3E635", "#4ADE80", "#FACC15", "#22C55E"],
+        note: ["#22C55E", "#38BDF8", "#F472B6", "#FACC15", "#A855F7", "#FB7185"],
+        heart: ["#EF4444", "#DC2626", "#F87171"],
+        enchant: ["#E2E8F0", "#CBD5E1", "#93C5FD", "#C4B5FD"],
+        portal: ["#A855F7", "#C084FC", "#7E22CE", "#E879F9"],
+        flame: ["#F97316", "#FACC15", "#EF4444", "#FDE047"],
+        soul_flame: ["#22D3EE", "#06B6D4", "#67E8F9", "#38BDF8"],
+        cherry: ["#F9A8D4", "#F472B6", "#FBCFE8", "#EC4899"],
+        totem: ["#FACC15", "#4ADE80", "#FDE047", "#22C55E"],
+        redstone: ["#EF4444", "#DC2626", "#FB7185", "#B91C1C"],
+        crit: ["#FEF08A", "#FFFFFF", "#F59E0B", "#38BDF8"],
+        gem: ["#38BDF8", "#22D3EE", "#4ADE80", "#A7F3D0"],
+      };
+
+      const PARTICLE_SPRITES = {
+        xp: [
+          "....XXXX....",
+          "..XXOOOOXX..",
+          ".XOOWWWOOOX.",
+          ".XOWWWWOOOX.",
+          "XOOWWOOOOOOX",
+          "XOOOOOOOOOOX",
+          "XOOOOOOOOOOX",
+          "XOOOOOOOODDX",
+          ".XOOOOOODDX.",
+          ".XOOOOODDDX.",
+          "..XXDDDDXX..",
+          "....XXXX....",
+        ],
+        note: [
+          "......XXXXXX",
+          "......XXXXXX",
+          "......XX..XX",
+          "......XX..XX",
+          "......XX..XX",
+          "......XX..XX",
+          "...XXXXX..XX",
+          "..XXXXXX..XX",
+          "..XXXXXX....",
+          "...XXXX.....",
+          "............",
+          "............",
+        ],
+        heart: [
+          "............",
+          ".XXX....XXX.",
+          "XWWXX..XXOOX",
+          "XWOXXXXOOOOX",
+          "XOOOOOOOOOOX",
+          "XOOOOOOOOOOX",
+          ".XOOOOOOOOX.",
+          "..XOOOOOOX..",
+          "...XOOOOX...",
+          "....XOOX....",
+          ".....XX.....",
+          "............",
+        ],
+        enchant: [
+          "..XXXXXXXX..",
+          "..XX....XX..",
+          "........XX..",
+          "....XXXX....",
+          "....XX......",
+          "....XX......",
+          "..XXXXXXXX..",
+          "............",
+          "....XXXX....",
+          "....XXXX....",
+          "............",
+          "............",
+        ],
+        portal: [
+          "............",
+          "....XXXX....",
+          "...XOOOOX...",
+          "..XOOWWOOX..",
+          ".XOOWWWWOOX.",
+          ".XOOWWWWOOX.",
+          "..XOOWWOOX..",
+          "...XOOOOX...",
+          "....XXXX....",
+          "............",
+          "............",
+          "............",
+        ],
+        flame: [
+          ".....XX.....",
+          "....XOOX....",
+          "....XOOX....",
+          "...XOOOOX...",
+          "..XOOWWOOX..",
+          "..XOOWWOOX..",
+          ".XOOWWWWOOX.",
+          ".XOOWWWWOOX.",
+          "..XOOWWOOX..",
+          "...XOOOOX...",
+          "....XXXX....",
+          "............",
+        ],
+        crit: [
+          ".....XX.....",
+          ".....XX.....",
+          "..X..OO..X..",
+          "...X.WW.X...",
+          "....WWWW....",
+          "XXOOWWWWOOXX",
+          "XXOOWWWWOOXX",
+          "....WWWW....",
+          "...X.WW.X...",
+          "..X..OO..X..",
+          ".....XX.....",
+          ".....XX.....",
+        ],
+        soul_flame: [
+          ".....XX.....",
+          "....XOOX....",
+          "...XOOOOX...",
+          "...XOWWOX...",
+          "..XOWWWWOX..",
+          "..XOWWWWOX..",
+          ".XOOOWWOOOX.",
+          ".XOOWWWWOOX.",
+          "..XOOWWOOX..",
+          "...XOOOOX...",
+          "....XXXX....",
+          "............",
+        ],
+        cherry: [
+          "............",
+          "....XXXX....",
+          "..XXOOOOXX..",
+          ".XOWWOOOOOX.",
+          ".XOWOOOOOOX.",
+          ".XOOOOOOODX.",
+          "..XOOOOODX..",
+          "...XOOODX...",
+          "....XODX....",
+          ".....XX.....",
+          "............",
+          "............",
+        ],
+        totem: [
+          "............",
+          "....XXXX....",
+          "...XOOWOX...",
+          "..XOOOOOOX..",
+          "XXOOWWWWOOXX",
+          "XOOOWWWWOOOX",
+          "..XOOOOOOX..",
+          "...XOOOODX..",
+          "....XOOOX...",
+          "....XDDX....",
+          ".....XX.....",
+          "............",
+        ],
+        redstone: [
+          "............",
+          "....XXXX....",
+          "...XOOOOX...",
+          "..XOOWWOOX..",
+          ".XOOOWWOOOX.",
+          ".XOOOOOOOOX.",
+          "..XOOOOODX..",
+          "...XOOODX...",
+          "....XXXX....",
+          "............",
+          "............",
+          "............",
+        ],
+        gem: [
+          ".....XX.....",
+          "....XOOX....",
+          "...XOWWOX...",
+          "..XOWWOOOX..",
+          ".XOWWOOOOOX.",
+          "XOWWOOOOOOOX",
+          "XOOOOOOOOODX",
+          ".XOOOOOOODX.",
+          "..XOOOOODX..",
+          "...XOOODX...",
+          "....XODX....",
+          ".....XX.....",
+        ],
+      };
+
+      const particleTextureCache = new Map();
+
+      function shadeHex(hex, factor) {
+        const clean = hex.replace("#", "");
+        const num = parseInt(clean, 16);
+        const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+        const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+        const b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+        return `rgb(${r},${g},${b})`;
+      }
+
+      function getParticleTexture(type, hexColor) {
+        const key = `${type}_${hexColor}`;
+        if (particleTextureCache.has(key)) return particleTextureCache.get(key);
+
+        const grid = PARTICLE_SPRITES[type] || PARTICLE_SPRITES.xp;
+        const size = 12;
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext("2d");
+        ctx.clearRect(0, 0, size, size);
+
+        const dark = shadeHex(hexColor, 0.55);
+        const mid = hexColor;
+        const bright = shadeHex(hexColor, 1.35);
+
+        for (let y = 0; y < grid.length; y++) {
+          const row = grid[y];
+          for (let x = 0; x < row.length; x++) {
+            const ch = row[x];
+            if (ch === ".") continue;
+            if (ch === "X" || ch === "D") ctx.fillStyle = dark;
+            else if (ch === "O") ctx.fillStyle = mid;
+            else if (ch === "W") ctx.fillStyle = type === "heart" || type === "xp" || type === "crit" ? "#FFFFFF" : bright;
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        particleTextureCache.set(key, tex);
+        return tex;
+      }
+
+      let particleItems = [];
+      let burstItems = [];
+      const burstGroup = new THREE.Group();
+      scene.add(burstGroup);
+
+      function pickParticleHex(idx) {
+        const type = state.particles.type;
+        const palette = PARTICLE_PALETTES[type] || PARTICLE_PALETTES.xp;
+        return state.particles.useCustomColor
+          ? state.particles.customColor
+          : palette[idx % palette.length];
+      }
+
+      function spawnParticleData(item, randomLife = false) {
+        const type = state.particles.type;
+        const motion = state.particles.motion;
+        const angle = Math.random() * Math.PI * 2;
+        const radius = motion === "attract" || type === "enchant" ? 18 + Math.random() * 14 : 9 + Math.random() * 14;
+        const yMin = -18;
+        const yMax = 16;
+        item.angle = angle;
+        item.radius = radius;
+        item.baseRadius = radius;
+        if (motion === "rain") {
+          item.y = randomLife ? yMin + Math.random() * (yMax - yMin) : yMax + Math.random() * 6;
+        } else {
+          item.y = randomLife ? yMin + Math.random() * (yMax - yMin) : yMin + Math.random() * 8;
+        }
+        item.life = randomLife ? Math.random() : 0;
+        item.lifeSpeed = 0.22 + Math.random() * 0.26;
+        item.spinSpeed = (Math.random() - 0.5) * 1.1;
+        item.bobOffset = Math.random() * Math.PI * 2;
+        item.baseScale = (type === "xp" ? 2.4 : type === "note" ? 3.0 : 2.7) * (0.75 + Math.random() * 0.55);
+        item.sprite.position.set(Math.cos(angle) * radius, item.y, Math.sin(angle) * radius);
+      }
+
+      function emitBopBurst() {
+        if (!state.particles.enabled) return;
+        const type = state.particles.type;
+        const fx = state.particles.fx;
+        if (!fx.burstBack && !fx.shockwave) return;
+
+        // Cap active burst sprites for silky performance
+        while (burstItems.length > 90) {
+          const old = burstItems.shift();
+          if (old.sprite.material) old.sprite.material.dispose();
+          burstGroup.remove(old.sprite);
+        }
+
+        // 1. Expulsar desde detrás del personaje en cada bop
+        if (fx.burstBack) {
+          const burstCount = Math.max(6, Math.min(18, Math.round(state.particles.count * 0.35)));
+          for (let i = 0; i < burstCount; i++) {
+            const hex = pickParticleHex(i + Math.floor(Math.random() * 6));
+            const tex = getParticleTexture(type, hex);
+            const mat = new THREE.SpriteMaterial({
+              map: tex,
+              transparent: true,
+              depthWrite: false,
+              blending: fx.beatGlow ? THREE.AdditiveBlending : THREE.NormalBlending,
+            });
+            const sprite = new THREE.Sprite(mat);
+            // Spawn right behind the character's torso/shoulders (z = -4.5)
+            const spreadAngle = Math.random() * Math.PI * 2;
+            const outSpeed = 14 + Math.random() * 18;
+            sprite.position.set(
+              (Math.random() - 0.5) * 4,
+              -1 + (Math.random() - 0.5) * 8,
+              -4.5 - Math.random() * 2
+            );
+            const vx = Math.cos(spreadAngle) * outSpeed;
+            const vy = Math.sin(spreadAngle) * outSpeed * 0.85 + 4;
+            const vz = -8 - Math.random() * 14;
+            burstGroup.add(sprite);
+            burstItems.push({
+              sprite,
+              vx,
+              vy,
+              vz,
+              gravity: type === "cherry" ? 3 : 10,
+              drag: 0.96,
+              life: 0,
+              lifeSpeed: 1.05 + Math.random() * 0.45,
+              baseScale: (type === "note" ? 3.2 : 2.8) * (0.85 + Math.random() * 0.5),
+            });
+          }
+        }
+
+        // 2. Onda expansiva horizontal alrededor del personaje en cada bop
+        if (fx.shockwave) {
+          const ringCount = 14;
+          for (let i = 0; i < ringCount; i++) {
+            const hex = pickParticleHex(i);
+            const tex = getParticleTexture(type, hex);
+            const mat = new THREE.SpriteMaterial({
+              map: tex,
+              transparent: true,
+              depthWrite: false,
+              blending: fx.beatGlow ? THREE.AdditiveBlending : THREE.NormalBlending,
+            });
+            const sprite = new THREE.Sprite(mat);
+            const theta = (i / ringCount) * Math.PI * 2;
+            sprite.position.set(Math.cos(theta) * 5, -6, Math.sin(theta) * 5);
+            const ringSpeed = 24;
+            burstGroup.add(sprite);
+            burstItems.push({
+              sprite,
+              vx: Math.cos(theta) * ringSpeed,
+              vy: 1.5,
+              vz: Math.sin(theta) * ringSpeed,
+              gravity: 0,
+              drag: 0.94,
+              life: 0,
+              lifeSpeed: 1.35,
+              baseScale: 2.6,
+            });
+          }
+        }
+      }
+
+      function rebuildParticles() {
+        while (particleGroup.children.length > 0) {
+          const child = particleGroup.children[0];
+          if (child.material) child.material.dispose();
+          particleGroup.remove(child);
+        }
+        particleItems = [];
+        particleGroup.visible = state.particles.enabled;
+        burstGroup.visible = state.particles.enabled;
+        if (!state.particles.enabled) return;
+
+        const type = state.particles.type;
+        const count = state.particles.count;
+
+        for (let i = 0; i < count; i++) {
+          const hex = pickParticleHex(i);
+          const tex = getParticleTexture(type, hex);
+          const mat = new THREE.SpriteMaterial({
+            map: tex,
+            transparent: true,
+            depthWrite: false,
+          });
+          const sprite = new THREE.Sprite(mat);
+          const item = { sprite };
+          spawnParticleData(item, true);
+          particleGroup.add(sprite);
+          particleItems.push(item);
+        }
+      }
+
+      const glowColor = new THREE.Color();
+      function updateParticles(dt) {
+        particleGroup.visible = state.particles.enabled;
+        burstGroup.visible = state.particles.enabled;
+        if (!state.particles.enabled) return;
+
+        if (state.particles.beatPulse > 0.001) {
+          state.particles.beatPulse *= Math.exp(-Math.min(dt, 0.1) * 7.5);
+        } else {
+          state.particles.beatPulse = 0;
+        }
+
+        const speed = state.particles.speed;
+        const sizeMult = state.particles.size;
+        const pulse = state.particles.beatSync ? state.particles.beatPulse : 0;
+        const motion = state.particles.motion;
+        const fx = state.particles.fx;
+        const glowBoost = fx.beatGlow ? state.particles.beatPulse : 0;
+        const spinKick = fx.spinBoost ? 1 + state.particles.beatPulse * 4.5 : 1;
+
+        for (let i = 0; i < particleItems.length; i++) {
+          const item = particleItems[i];
+          item.life += dt * item.lifeSpeed * speed;
+          if (item.life >= 1) {
+            spawnParticleData(item, false);
+          }
+
+          const fade = Math.sin(Math.min(1, item.life) * Math.PI);
+          const mat = item.sprite.material;
+          mat.opacity = Math.max(0, Math.min(1, fade * 1.15 + glowBoost * 0.35));
+
+          // Brillar en cada bop: switch to additive glow + bright flash on beat
+          const wantAdditive = fx.beatGlow && glowBoost > 0.18;
+          const targetBlend = wantAdditive ? THREE.AdditiveBlending : THREE.NormalBlending;
+          if (mat.blending !== targetBlend) {
+            mat.blending = targetBlend;
+            mat.needsUpdate = true;
+          }
+          if (fx.beatGlow) {
+            const lum = 1 + glowBoost * 1.1;
+            glowColor.setRGB(lum, lum, lum);
+            mat.color.copy(glowColor);
+          } else {
+            mat.color.setRGB(1, 1, 1);
+          }
+
+          if (motion === "attract") {
+            const curR = item.baseRadius * (1 - item.life * 0.72);
+            item.angle += dt * item.spinSpeed * speed * spinKick;
+            item.y += dt * (2.5 * speed);
+            item.sprite.position.set(Math.cos(item.angle) * curR, item.y, Math.sin(item.angle) * curR);
+          } else if (motion === "orbit") {
+            item.angle += dt * (1.5 + Math.abs(item.spinSpeed)) * speed * spinKick;
+            const curR = item.baseRadius * 0.85 + pulse * 1.8;
+            const waveY = Math.sin(state.animProgress * 2.2 + item.bobOffset) * 2.5;
+            item.sprite.position.set(Math.cos(item.angle) * curR, item.y * 0.65 + waveY, Math.sin(item.angle) * curR);
+          } else if (motion === "rain") {
+            item.angle += dt * item.spinSpeed * 0.4 * speed * spinKick;
+            item.y -= dt * 11.5 * speed;
+            const sway = Math.sin(state.animProgress * 2.5 + item.bobOffset) * 1.8;
+            const curR = item.baseRadius + sway;
+            item.sprite.position.set(Math.cos(item.angle) * curR, item.y, Math.sin(item.angle) * curR);
+          } else {
+            // float
+            item.angle += dt * item.spinSpeed * 0.8 * speed * spinKick;
+            item.y += dt * 8.0 * speed;
+            const wobble = Math.sin(state.animProgress * 3 + item.bobOffset) * 1.2;
+            const curR = item.baseRadius + wobble + pulse * 1.4;
+            item.sprite.position.set(Math.cos(item.angle) * curR, item.y, Math.sin(item.angle) * curR);
+          }
+
+          const sc = item.baseScale * sizeMult * (0.65 + 0.45 * fade + pulse * 0.35 + glowBoost * 0.35);
+          item.sprite.scale.set(sc, sc, 1);
+        }
+
+        // Update burst particles (burstBack & shockwave)
+        for (let i = burstItems.length - 1; i >= 0; i--) {
+          const b = burstItems[i];
+          b.life += dt * b.lifeSpeed * Math.max(0.7, speed);
+          if (b.life >= 1) {
+            if (b.sprite.material) b.sprite.material.dispose();
+            burstGroup.remove(b.sprite);
+            burstItems.splice(i, 1);
+            continue;
+          }
+          const damp = Math.pow(b.drag, dt * 60);
+          b.vx *= damp;
+          b.vy = (b.vy - b.gravity * dt) * damp;
+          b.vz *= damp;
+          b.sprite.position.x += b.vx * dt;
+          b.sprite.position.y += b.vy * dt;
+          b.sprite.position.z += b.vz * dt;
+
+          const rem = 1 - b.life;
+          b.sprite.material.opacity = Math.max(0, Math.min(1, rem * 1.25));
+          const sc = b.baseScale * sizeMult * (0.4 + rem * 0.85 + glowBoost * 0.3);
+          b.sprite.scale.set(sc, sc, 1);
+        }
+      }
+
+      const rig = {
+        head: new THREE.Group(),
+        body: new THREE.Group(),
+        rightArm: new THREE.Group(),
+        leftArm: new THREE.Group(),
+        rightLeg: new THREE.Group(),
+        leftLeg: new THREE.Group(),
+        cape: new THREE.Group(),
+        elytra: new THREE.Group(),
+        leftWing: new THREE.Group(),
+        rightWing: new THREE.Group(),
+        outerMeshes: [],
+      };
+
+      function buildPart(innerSpec, outerSpec, offsetY) {
+        const group = new THREE.Group();
+        const innerGeo = new THREE.BoxGeometry(innerSpec.w, innerSpec.h, innerSpec.d);
+        setMinecraftUVs(innerGeo, innerSpec.u, innerSpec.v, innerSpec.uw, innerSpec.uh, innerSpec.ud, 64, 64);
+        const innerMesh = new THREE.Mesh(innerGeo, innerMat);
+        innerMesh.position.y = offsetY;
+        group.add(innerMesh);
+
+        const outerGeo = new THREE.BoxGeometry(outerSpec.w, outerSpec.h, outerSpec.d);
+        setMinecraftUVs(outerGeo, outerSpec.u, outerSpec.v, outerSpec.uw, outerSpec.uh, outerSpec.ud, 64, 64);
+        const outerMesh = new THREE.Mesh(outerGeo, outerMat);
+        outerMesh.position.y = offsetY;
+        outerMesh.visible = state.outerLayer;
+        group.add(outerMesh);
+        rig.outerMeshes.push(outerMesh);
+
+        return group;
+      }
+
+      function rebuildPlayerRig(isSlim) {
+        while (playerRoot.children.length > 0) {
+          playerRoot.remove(playerRoot.children[0]);
+        }
+        rig.outerMeshes = [];
+
+        const armW = isSlim ? 3 : 4;
+
+        // Head (pivot at neck y = 4)
+        rig.head = buildPart(
+          { w: 8, h: 8, d: 8, u: 0, v: 0, uw: 8, uh: 8, ud: 8 },
+          { w: 9, h: 9, d: 9, u: 32, v: 0, uw: 8, uh: 8, ud: 8 },
+          4
+        );
+        rig.head.position.set(0, 4, 0);
+        playerRoot.add(rig.head);
+
+        // Body (pivot at top of torso y = 4, mesh centered at -6)
+        rig.body = buildPart(
+          { w: 8, h: 12, d: 4, u: 16, v: 16, uw: 8, uh: 12, ud: 4 },
+          { w: 8.5, h: 12.5, d: 4.5, u: 16, v: 32, uw: 8, uh: 12, ud: 4 },
+          -6
+        );
+        rig.body.position.set(0, 4, 0);
+        playerRoot.add(rig.body);
+
+        // Right Arm (viewer's left = -x)
+        rig.rightArm = buildPart(
+          { w: armW, h: 12, d: 4, u: 40, v: 16, uw: armW, uh: 12, ud: 4 },
+          { w: armW + 0.5, h: 12.5, d: 4.5, u: 40, v: 32, uw: armW, uh: 12, ud: 4 },
+          -4
+        );
+        rig.rightArm.position.set(-(4 + armW / 2), 2, 0);
+        playerRoot.add(rig.rightArm);
+
+        // Left Arm (viewer's right = +x)
+        rig.leftArm = buildPart(
+          { w: armW, h: 12, d: 4, u: 32, v: 48, uw: armW, uh: 12, ud: 4 },
+          { w: armW + 0.5, h: 12.5, d: 4.5, u: 48, v: 48, uw: armW, uh: 12, ud: 4 },
+          -4
+        );
+        rig.leftArm.position.set(4 + armW / 2, 2, 0);
+        playerRoot.add(rig.leftArm);
+
+        // Right Leg (-x)
+        rig.rightLeg = buildPart(
+          { w: 4, h: 12, d: 4, u: 0, v: 16, uw: 4, uh: 12, ud: 4 },
+          { w: 4.5, h: 12.5, d: 4.5, u: 0, v: 32, uw: 4, uh: 12, ud: 4 },
+          -6
+        );
+        rig.rightLeg.position.set(-2, -8, 0);
+        playerRoot.add(rig.rightLeg);
+
+        // Left Leg (+x)
+        rig.leftLeg = buildPart(
+          { w: 4, h: 12, d: 4, u: 16, v: 48, uw: 4, uh: 12, ud: 4 },
+          { w: 4.5, h: 12.5, d: 4.5, u: 0, v: 48, uw: 4, uh: 12, ud: 4 },
+          -6
+        );
+        rig.leftLeg.position.set(2, -8, 0);
+        playerRoot.add(rig.leftLeg);
+
+        // Cape
+        rig.cape = new THREE.Group();
+        const capeGeo = new THREE.BoxGeometry(10, 16, 1);
+        setMinecraftUVs(capeGeo, 0, 0, 10, 16, 1, 64, 32);
+        const capeMesh = new THREE.Mesh(capeGeo, capeMat);
+        capeMesh.position.set(0, -8, 0.5);
+        rig.cape.add(capeMesh);
+        rig.cape.position.set(0, 4, -2.25);
+        rig.cape.rotation.y = Math.PI;
+        rig.cape.visible = Boolean(state.currentCapeSrc) && state.backEquipment === "cape";
+        playerRoot.add(rig.cape);
+
+        // Elytra
+        rig.elytra = new THREE.Group();
+        rig.elytra.position.set(0, 4, -2.2);
+        const wingGeo = new THREE.BoxGeometry(10, 20, 2);
+        setMinecraftUVs(wingGeo, 22, 0, 10, 20, 2, 64, 32);
+
+        rig.leftWing = new THREE.Group();
+        const lwMesh = new THREE.Mesh(wingGeo, capeMat);
+        lwMesh.position.set(5, -10, -1);
+        rig.leftWing.add(lwMesh);
+        rig.leftWing.position.set(1.5, 0, 0);
+        rig.leftWing.rotation.set(0.26, 0.08, 0.22);
+
+        rig.rightWing = new THREE.Group();
+        const rwMesh = new THREE.Mesh(wingGeo, capeMat);
+        rwMesh.scale.x = -1;
+        rwMesh.position.set(-5, -10, -1);
+        rig.rightWing.add(rwMesh);
+        rig.rightWing.position.set(-1.5, 0, 0);
+        rig.rightWing.rotation.set(0.26, -0.08, -0.22);
+
+        rig.elytra.add(rig.leftWing);
+        rig.elytra.add(rig.rightWing);
+        rig.elytra.visible = Boolean(state.currentCapeSrc) && state.backEquipment === "elytra";
+        playerRoot.add(rig.elytra);
+      }
+
+      function applyOuterLayer() {
+        rig.outerMeshes.forEach((m) => {
+          m.visible = state.outerLayer;
+        });
+      }
+
+      function resetPose() {
+        playerRoot.position.set(0, 0, 0);
+        playerRoot.rotation.set(0, 0, 0);
+        if (rig.head) rig.head.position.set(0, 4, 0);
+        if (rig.body) rig.body.position.set(0, 4, 0);
+        const armW = state.resolvedSlim ? 3 : 4;
+        if (rig.rightArm) rig.rightArm.position.set(-(4 + armW / 2), 2, 0);
+        if (rig.leftArm) rig.leftArm.position.set(4 + armW / 2, 2, 0);
+        if (rig.rightLeg) rig.rightLeg.position.set(-2, -8, 0);
+        if (rig.leftLeg) rig.leftLeg.position.set(2, -8, 0);
+        [rig.head, rig.body, rig.rightArm, rig.leftArm, rig.rightLeg, rig.leftLeg].forEach((p) => {
+          if (p) p.rotation.set(0, 0, 0);
+        });
+        if (rig.cape) rig.cape.rotation.set(0.16, Math.PI, 0);
+      }
+
+      // Image loading helper (supports base64, blob URLs, and CORS URLs)
+      function loadImageElement(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error("No se pudo cargar la textura."));
+          img.src = src;
+        });
+      }
+
+      // Draw skin onto 64x64 (or HD square) canvas, upgrading 64x32 legacy skins automatically
+      function drawNormalizedSkin(img) {
+        const w = img.width;
+        const h = img.height;
+        const isLegacy = w === h * 2;
+        const targetSize = Math.max(64, w);
+        skinCanvas2d.width = targetSize;
+        skinCanvas2d.height = targetSize;
+        skinCtx.imageSmoothingEnabled = false;
+        skinCtx.clearRect(0, 0, targetSize, targetSize);
+
+        if (!isLegacy) {
+          skinCtx.drawImage(img, 0, 0, targetSize, targetSize);
+        } else {
+          // Draw top half (64x32)
+          skinCtx.drawImage(img, 0, 0, targetSize, targetSize / 2);
+          const s = targetSize / 64;
+          // Copy right leg -> left leg (0,16 -> 16,48)
+          skinCtx.drawImage(skinCanvas2d, 0 * s, 16 * s, 16 * s, 16 * s, 16 * s, 48 * s, 16 * s, 16 * s);
+          // Copy right arm -> left arm (40,16 -> 32,48)
+          skinCtx.drawImage(skinCanvas2d, 40 * s, 16 * s, 16 * s, 16 * s, 32 * s, 48 * s, 16 * s, 16 * s);
+        }
+
+        // Auto-detect Slim (3px arms) by checking transparency at (54, 20)
+        let detectedSlim = false;
+        try {
+          const s = targetSize / 64;
+          const px = skinCtx.getImageData(Math.floor(54 * s), Math.floor(20 * s), 1, 1).data;
+          detectedSlim = px[3] === 0;
+        } catch (_) {
+          detectedSlim = false;
+        }
+
+        skinTexture.needsUpdate = true;
+        return detectedSlim;
+      }
+
+      async function applySkin(src, label, subtitle, forcedSlim = null) {
+        const img = await loadImageElement(src);
+        const autoSlim = drawNormalizedSkin(img);
+        let isSlim = false;
+        if (state.modelPref === "slim") {
+          isSlim = true;
+        } else if (state.modelPref === "default") {
+          isSlim = false;
+        } else {
+          isSlim = forcedSlim !== null ? forcedSlim : autoSlim;
+        }
+        state.resolvedSlim = isSlim;
+        state.currentSkinSrc = src;
+        rebuildPlayerRig(isSlim);
+        applyOuterLayer();
+        playerNameEl.textContent = label;
+        playerUuidEl.textContent = subtitle;
+        modelBadgeEl.textContent = isSlim ? "Slim" : "Classic";
+      }
+
+      async function applyCape(src, activeKey = null) {
+        state.currentCapeSrc = src;
+        if (!src) {
+          rig.cape.visible = false;
+          rig.elytra.visible = false;
+        } else {
+          const img = await loadImageElement(src);
+          capeCanvas2d.width = Math.max(64, img.width);
+          capeCanvas2d.height = Math.max(32, img.height);
+          capeCtx.imageSmoothingEnabled = false;
+          capeCtx.clearRect(0, 0, capeCanvas2d.width, capeCanvas2d.height);
+          capeCtx.drawImage(img, 0, 0, capeCanvas2d.width, capeCanvas2d.height);
+          capeTexture.needsUpdate = true;
+          rig.cape.visible = state.backEquipment === "cape";
+          rig.elytra.visible = state.backEquipment === "elytra";
+        }
+
+        if (activeKey !== null) {
+          document.querySelectorAll(".cape-btn").forEach((btn) => {
+            const active = btn.dataset.cape === activeKey;
+            btn.className = active
+              ? "cape-btn rounded-lg border border-accent bg-elevated px-2.5 py-1.5 text-xs font-bold text-[#F4F4F6]"
+              : "cape-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+          });
+        }
+      }
+
+      // ================================================================
+      // INTERACTIVE ANIMATION & RENDER LOOP
+      // ================================================================
+      function stepAnimation(dt) {
+        if (!state.paused) {
+          state.animProgress += dt;
+        }
+
+        if (state.autoRotate && !orbit.isDragging) {
+          orbit.targetTheta += dt * 0.75;
+        }
+
+        // Decay boop impulse
+        if (state.boopImpulse > 0.001) {
+          state.boopImpulse *= Math.exp(-Math.min(dt, 0.1) * 9.5);
+        } else {
+          state.boopImpulse = 0;
+        }
+
+        const lerpFactor = Math.min(1, Math.max(0.06, dt * 10));
+        state.smoothPointerX += (state.pointerX - state.smoothPointerX) * lerpFactor;
+        state.smoothPointerY += (state.pointerY - state.smoothPointerY) * lerpFactor;
+
+        const mode = state.animMode;
+        const p = state.animProgress;
+        const k = state.intensity;
+        const imp = state.boopImpulse;
+
+        if (
+          mode === "headbop" ||
+          mode === "headbop-cursor" ||
+          mode === "headbop-walk" ||
+          mode === "handbop" ||
+          mode === "headbop-hand" ||
+          mode === "crouch-bop" ||
+          mode === "party"
+        ) {
+          const beatsPerSec = state.bpm / 60;
+          const exactBeat = p * beatsPerSec;
+          const beatIdx = Math.floor(exactBeat);
+          if (!state.paused && beatIdx !== state.lastBeatIndex) {
+            state.lastBeatIndex = beatIdx;
+            triggerBeatDot();
+            playBeatSound(beatIdx % 4 === 0);
+          }
+
+          const phase = exactBeat * Math.PI * 2;
+          const sharpBeat = Math.pow((Math.sin(phase) + 1) * 0.5, 1.85);
+          const halfWave = Math.sin(phase * 0.5);
+
+          const armW = state.resolvedSlim ? 3 : 4;
+          // Ensure default pivot heights unless crouch-bop overrides them
+          rig.head.position.set(0, 4, 0);
+          rig.body.position.set(0, 4, 0);
+          rig.rightArm.position.set(-(4 + armW / 2), 2, 0);
+          rig.leftArm.position.set(4 + armW / 2, 2, 0);
+
+          if (mode === "handbop") {
+            // Hand bop: raised right arm pumping crisply to the beat + subtle groove nod
+            rig.head.rotation.set(sharpBeat * 0.14 * k + imp * 0.25, halfWave * 0.1 * k, halfWave * 0.06 * k);
+            playerRoot.position.y = -sharpBeat * 0.45 * k + imp * 0.8;
+            rig.body.rotation.set(sharpBeat * 0.04 * k, halfWave * 0.05 * k, halfWave * 0.03 * k);
+            // Right arm raised forward/up and bopping down sharply on the beat!
+            rig.rightArm.rotation.set(
+              -1.65 + sharpBeat * 0.65 * k - imp * 0.45,
+              0.12,
+              -0.18 - sharpBeat * 0.14 * k
+            );
+            rig.leftArm.rotation.set(-sharpBeat * 0.14 * k, 0, 0.1 + sharpBeat * 0.08 * k);
+            rig.leftLeg.rotation.x = sharpBeat * 0.06 * k;
+            rig.rightLeg.rotation.x = -sharpBeat * 0.05 * k;
+          } else if (mode === "headbop-hand") {
+            // Full combo: strong headbop + rhythmic hand bop together
+            rig.head.rotation.set(sharpBeat * 0.36 * k + imp * 0.42, halfWave * 0.16 * k, halfWave * 0.12 * k);
+            playerRoot.position.y = -sharpBeat * 0.8 * k + imp * 0.95;
+            rig.body.rotation.set(sharpBeat * 0.08 * k, halfWave * 0.06 * k, halfWave * 0.04 * k);
+            rig.rightArm.rotation.set(
+              -1.7 + sharpBeat * 0.72 * k - imp * 0.5,
+              0.15,
+              -0.2 - sharpBeat * 0.16 * k
+            );
+            rig.leftArm.rotation.set(-0.35 - sharpBeat * 0.28 * k - imp * 0.25, 0, 0.12 + sharpBeat * 0.12 * k);
+            rig.leftLeg.rotation.x = sharpBeat * 0.1 * k;
+            rig.rightLeg.rotation.x = -sharpBeat * 0.08 * k;
+          } else if (mode === "crouch-bop") {
+            // Classic friendly Minecraft Shift-spam synced to BPM
+            const crouch = sharpBeat * Math.min(1.4, k);
+            rig.body.rotation.set(crouch * 0.48, 0, 0);
+            rig.body.position.set(0, 4 - crouch * 2.2, 0);
+            rig.head.position.set(0, 4 - crouch * 2.6, crouch * 1.4);
+            rig.head.rotation.set(crouch * 0.16 + imp * 0.3, halfWave * 0.12 * k, 0);
+            rig.rightArm.position.set(-(4 + armW / 2), 2 - crouch * 2.4, crouch * 0.8);
+            rig.leftArm.position.set(4 + armW / 2, 2 - crouch * 2.4, crouch * 0.8);
+            rig.rightArm.rotation.set(-crouch * 0.45 - imp * 0.3, 0, -0.08 - crouch * 0.1);
+            rig.leftArm.rotation.set(-crouch * 0.45 - imp * 0.3, 0, 0.08 + crouch * 0.1);
+            rig.leftLeg.rotation.x = -crouch * 0.15;
+            rig.rightLeg.rotation.x = -crouch * 0.15;
+            playerRoot.position.y = -crouch * 0.8 + imp * 0.9;
+          } else if (mode === "party") {
+            // Energetic Minecraft dance / party groove
+            const alt = Math.sin(phase * 0.5);
+            rig.head.rotation.set(sharpBeat * 0.28 * k + imp * 0.35, alt * 0.28 * k, alt * 0.18 * k);
+            playerRoot.position.y = Math.abs(Math.sin(phase)) * 1.4 * k + imp * 1.1;
+            rig.body.rotation.set(sharpBeat * 0.07 * k, alt * 0.18 * k, alt * 0.09 * k);
+            rig.rightArm.rotation.set(-2.2 + Math.max(0, alt) * 0.9 * k - sharpBeat * 0.35 * k, 0, -0.35 - sharpBeat * 0.2 * k);
+            rig.leftArm.rotation.set(-2.2 + Math.max(0, -alt) * 0.9 * k - sharpBeat * 0.35 * k, 0, 0.35 + sharpBeat * 0.2 * k);
+            rig.leftLeg.rotation.x = alt * 0.4 * k;
+            rig.rightLeg.rotation.x = -alt * 0.4 * k;
+          } else {
+            let headX = sharpBeat * 0.36 * k + imp * 0.4;
+            let headY = halfWave * 0.15 * k;
+            let headZ = halfWave * 0.11 * k;
+
+            if (mode === "headbop-cursor") {
+              headY = state.smoothPointerX * 0.65 + halfWave * 0.06 * k;
+              headX = state.smoothPointerY * 0.35 + sharpBeat * 0.34 * k + imp * 0.4;
+              headZ = -state.smoothPointerX * 0.12 + halfWave * 0.08 * k;
+            }
+
+            rig.head.rotation.set(headX, headY, headZ);
+            playerRoot.position.y = -sharpBeat * 0.75 * k + imp * 0.9;
+            rig.body.rotation.set(sharpBeat * 0.06 * k, 0, halfWave * 0.03 * k);
+
+            if (mode === "headbop-walk") {
+              const walkT = phase * 0.5;
+              rig.leftLeg.rotation.x = Math.sin(walkT) * 0.55;
+              rig.rightLeg.rotation.x = Math.sin(walkT + Math.PI) * 0.55;
+              rig.leftArm.rotation.set(Math.sin(walkT + Math.PI) * 0.45 - sharpBeat * 0.12 * k, 0, 0.08 + sharpBeat * 0.06 * k);
+              rig.rightArm.rotation.set(Math.sin(walkT) * 0.45 - sharpBeat * 0.12 * k, 0, -0.08 - sharpBeat * 0.06 * k);
+            } else {
+              rig.leftLeg.rotation.x = sharpBeat * 0.08 * k;
+              rig.rightLeg.rotation.x = -sharpBeat * 0.04 * k;
+              rig.leftArm.rotation.set(-sharpBeat * 0.22 * k - imp * 0.28, 0, 0.08 + sharpBeat * 0.1 * k + imp * 0.18);
+              rig.rightArm.rotation.set(-sharpBeat * 0.16 * k - imp * 0.28, 0, -0.08 - sharpBeat * 0.1 * k - imp * 0.18);
+            }
+          }
+
+          rig.cape.rotation.x = 0.16 + sharpBeat * 0.18 * k + imp * 0.22;
+          rig.leftWing.rotation.z = 0.22 + sharpBeat * 0.08 * k + imp * 0.15;
+          rig.rightWing.rotation.z = -(0.22 + sharpBeat * 0.08 * k + imp * 0.15);
+        } else if (mode === "idle") {
+          const t = p * 2;
+          rig.head.rotation.set(imp * 0.35, Math.sin(t * 0.5) * 0.08, 0);
+          rig.leftArm.rotation.set(0, 0, Math.cos(t) * 0.04 + 0.06);
+          rig.rightArm.rotation.set(0, 0, -Math.cos(t) * 0.04 - 0.06);
+          rig.leftLeg.rotation.set(0, 0, 0);
+          rig.rightLeg.rotation.set(0, 0, 0);
+          playerRoot.position.y = imp * 0.7;
+          rig.cape.rotation.x = 0.14 + Math.sin(t) * 0.02;
+        } else if (mode === "walk") {
+          const t = p * 7;
+          rig.leftLeg.rotation.x = Math.sin(t) * 0.55;
+          rig.rightLeg.rotation.x = Math.sin(t + Math.PI) * 0.55;
+          rig.leftArm.rotation.set(Math.sin(t + Math.PI) * 0.5, 0, 0.06);
+          rig.rightArm.rotation.set(Math.sin(t) * 0.5, 0, -0.06);
+          rig.head.rotation.set(Math.sin(t * 0.4) * 0.08 + imp * 0.35, Math.sin(t * 0.25) * 0.18, 0);
+          playerRoot.position.y = Math.abs(Math.cos(t)) * 0.35 + imp * 0.7;
+          rig.cape.rotation.x = 0.22 + Math.sin(t * 0.7) * 0.06;
+        } else if (mode === "run") {
+          const t = p * 12;
+          rig.leftLeg.rotation.x = Math.cos(t + Math.PI) * 1.1;
+          rig.rightLeg.rotation.x = Math.cos(t) * 1.1;
+          rig.leftArm.rotation.set(Math.cos(t) * 1.2, 0, 0.12);
+          rig.rightArm.rotation.set(Math.cos(t + Math.PI) * 1.2, 0, -0.12);
+          rig.head.rotation.set(0.08 + imp * 0.3, 0, 0);
+          playerRoot.position.y = Math.cos(t * 2) * 0.75 + imp * 0.7;
+          rig.cape.rotation.x = 0.45 + Math.sin(t * 2) * 0.1;
+        } else if (mode === "wave") {
+          const t = p * 7;
+          rig.head.rotation.set(imp * 0.3, 0.1, 0.08);
+          rig.rightArm.rotation.set(-2.6, 0, -0.35 + Math.sin(t) * 0.45);
+          rig.leftArm.rotation.set(0, 0, 0.08);
+          rig.leftLeg.rotation.set(0, 0, 0);
+          rig.rightLeg.rotation.set(0, 0, 0);
+          playerRoot.position.y = imp * 0.7;
+          rig.cape.rotation.x = 0.16;
+        } else {
+          // Static (still reacts to manual boop click!)
+          rig.head.rotation.set(imp * 0.38, 0, 0);
+          playerRoot.position.y = imp * 0.8;
+        }
+      }
+
+      let lastFrameTime = performance.now();
+      let animFrameId = null;
+      function animateLoop(now) {
+        animFrameId = requestAnimationFrame(animateLoop);
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        stepAnimation(dt);
+        updateParticles(dt);
+        updateCamera(false);
+        renderer.render(scene, camera);
+      }
+
+      // Orbit & Zoom Pointer Controls on Canvas
+      skinCanvas.addEventListener("pointerdown", (e) => {
+        orbit.isDragging = true;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+        orbit.downX = e.clientX;
+        orbit.downY = e.clientY;
+        skinCanvas.setPointerCapture(e.pointerId);
+      });
+
+      skinCanvas.addEventListener("pointermove", (e) => {
+        if (!orbit.isDragging) return;
+        const dx = e.clientX - orbit.lastX;
+        const dy = e.clientY - orbit.lastY;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+        orbit.targetTheta -= dx * 0.01;
+        orbit.targetPhi = Math.max(0.25, Math.min(Math.PI - 0.25, orbit.targetPhi - dy * 0.008));
+      });
+
+      skinCanvas.addEventListener("pointerup", (e) => {
+        if (orbit.isDragging) {
+          const dist = Math.hypot(e.clientX - orbit.downX, e.clientY - orbit.downY);
+          if (dist < 6) {
+            state.boopImpulse = 1.0;
+            triggerBeatDot();
+            playBeatSound(true);
+          }
+        }
+        orbit.isDragging = false;
+      });
+
+      skinCanvas.addEventListener("pointercancel", () => {
+        orbit.isDragging = false;
+      });
+
+      skinCanvas.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          orbit.targetRadius = Math.max(26, Math.min(110, orbit.targetRadius + e.deltaY * 0.05));
+        },
+        { passive: false }
+      );
+
+      // Resize observer
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            const w = Math.max(240, Math.floor(entry.contentRect.width));
+            const h = Math.max(300, Math.floor(entry.contentRect.height));
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h, false);
+          }
+        });
+        ro.observe(canvasStage);
+      }
+
+      // ================================================================
+      // USERNAME LOOKUP & LOCAL FILE UPLOAD
+      // ================================================================
+      async function fetchPlayerSkin(username) {
+        const clean = username.trim();
+        if (!/^[A-Za-z0-9_]{1,16}$/.test(clean)) {
+          setStatus("Usuario inválido (usa 1 a 16 letras, números o _).", true);
+          return;
+        }
+
+        searchBtn.disabled = true;
+        setStatus(`Buscando a ${clean}…`);
+
+        try {
+          // 1. Primary: Ashcon Unified Mojang API (CORS-enabled + base64 PNGs)
+          try {
+            const res = await fetch(
+              `https://api.ashcon.app/mojang/v2/user/${encodeURIComponent(clean)}`
+            );
+            if (res.status === 404) {
+              throw new Error("NOT_FOUND");
+            }
+            if (res.ok) {
+              const data = await res.json();
+              const skinData = data.textures?.skin?.data
+                ? `data:image/png;base64,${data.textures.skin.data}`
+                : data.textures?.skin?.url;
+              if (skinData) {
+                const slimHint = typeof data.textures?.slim === "boolean" ? data.textures.slim : null;
+                await applySkin(
+                  skinData,
+                  data.username || clean,
+                  `UUID: ${data.uuid || "—"}`,
+                  slimHint
+                );
+
+                const capeData = data.textures?.cape?.data
+                  ? `data:image/png;base64,${data.textures.cape.data}`
+                  : data.textures?.cape?.url || null;
+                state.originalCapeSrc = capeData;
+                if (capeData) {
+                  await applyCape(capeData, "original");
+                }
+                clearPresetHighlight();
+                setStatus(`Skin de ${data.username || clean} cargada correctamente.`);
+                showToast(`Skin de ${data.username || clean} lista`);
+                return;
+              }
+            }
+          } catch (err) {
+            if (err && err.message === "NOT_FOUND") {
+              throw new Error(`No se encontró el usuario "${clean}" en Minecraft Java.`);
+            }
+          }
+
+          // 2. Fallback: PlayerDB + MC-Heads / Minotar
+          let resolvedName = clean;
+          let resolvedUuid = "";
+          try {
+            const pdbRes = await fetch(
+              `https://playerdb.co/api/player/minecraft/${encodeURIComponent(clean)}`
+            );
+            if (pdbRes.ok) {
+              const pdb = await pdbRes.json();
+              if (pdb.success && pdb.data?.player) {
+                resolvedName = pdb.data.player.username || clean;
+                resolvedUuid = pdb.data.player.id || "";
+              } else if (pdb.code === "minecraft.invalid_username") {
+                throw new Error(`No se encontró el usuario "${clean}" en Minecraft Java.`);
+              }
+            }
+          } catch (err) {
+            if (err && err.message.includes("No se encontró")) throw err;
+          }
+
+          const fallbackUrls = [
+            `https://mc-heads.net/skin/${encodeURIComponent(resolvedUuid || resolvedName)}`,
+            `https://minotar.net/skin/${encodeURIComponent(resolvedName)}`,
+          ];
+
+          for (const url of fallbackUrls) {
+            try {
+              await applySkin(
+                url,
+                resolvedName,
+                resolvedUuid ? `UUID: ${resolvedUuid}` : "Cargada vía servidor espejo"
+              );
+              state.originalCapeSrc = null;
+              clearPresetHighlight();
+              setStatus(`Skin de ${resolvedName} cargada correctamente.`);
+              showToast(`Skin de ${resolvedName} lista`);
+              return;
+            } catch (_) {}
+          }
+
+          throw new Error("No se pudo descargar la skin. Prueba con otro usuario o sube el archivo PNG.");
+        } catch (error) {
+          setStatus(error.message || "Error al buscar el usuario.", true);
+          showToast(error.message || "Error al buscar el usuario", true);
+        } finally {
+          searchBtn.disabled = false;
+        }
+      }
+
+      async function handleSkinFile(file) {
+        if (!file) return;
+        if (!["image/png", "image/webp"].includes(file.type)) {
+          setStatus("Solo se admiten archivos PNG o WebP.", true);
+          showToast("Formato no compatible. Usa PNG o WebP.", true);
+          return;
+        }
+        if (state.activeSkinBlobUrl) URL.revokeObjectURL(state.activeSkinBlobUrl);
+        const blobUrl = URL.createObjectURL(file);
+        state.activeSkinBlobUrl = blobUrl;
+        try {
+          await applySkin(
+            blobUrl,
+            file.name.replace(/\.(png|webp)$/i, ""),
+            `Archivo local · ${file.name}`
+          );
+          clearPresetHighlight();
+          setStatus(`Archivo cargado: ${file.name}`);
+          showToast("Skin local aplicada");
+        } catch (_) {
+          setStatus("No se pudo leer esa imagen como skin de Minecraft.", true);
+          showToast("Error al cargar el archivo", true);
+        }
+      }
+
+      async function handleCapeFile(file) {
+        if (!file) return;
+        if (!["image/png", "image/webp"].includes(file.type)) {
+          showToast("Usa una imagen PNG o WebP para la capa.", true);
+          return;
+        }
+        if (state.activeCapeBlobUrl) URL.revokeObjectURL(state.activeCapeBlobUrl);
+        const blobUrl = URL.createObjectURL(file);
+        state.activeCapeBlobUrl = blobUrl;
+        try {
+          await applyCape(blobUrl, "custom");
+          showToast(`Capa aplicada: ${file.name}`);
+        } catch (_) {
+          showToast("No se pudo aplicar esa capa.", true);
+        }
+      }
+
+      function clearPresetHighlight() {
+        document.querySelectorAll(".preset-skin-btn").forEach((btn) => {
+          btn.classList.remove("border-accent");
+          btn.classList.add("border-borderc");
+        });
+      }
+
+      // ================================================================
+      // UI EVENT BINDINGS
+      // ================================================================
+      const tabUserBtn = document.getElementById("tabUserBtn");
+      const tabUploadBtn = document.getElementById("tabUploadBtn");
+      const panelUser = document.getElementById("panelUser");
+      const panelUpload = document.getElementById("panelUpload");
+
+      function switchTab(tab) {
+        const isUser = tab === "user";
+        panelUser.classList.toggle("hidden", !isUser);
+        panelUpload.classList.toggle("hidden", isUser);
+        tabUserBtn.className = isUser
+          ? "rounded-md bg-elevated px-3 py-2 text-xs font-bold text-[#F4F4F6]"
+          : "rounded-md px-3 py-2 text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+        tabUploadBtn.className = !isUser
+          ? "rounded-md bg-elevated px-3 py-2 text-xs font-bold text-[#F4F4F6]"
+          : "rounded-md px-3 py-2 text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+      }
+      tabUserBtn.addEventListener("click", () => switchTab("user"));
+      tabUploadBtn.addEventListener("click", () => switchTab("upload"));
+
+      searchForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        fetchPlayerSkin(usernameInput.value);
+      });
+      document.querySelectorAll(".quick-user-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          usernameInput.value = btn.dataset.quickUser;
+          fetchPlayerSkin(btn.dataset.quickUser);
+        });
+      });
+
+      skinDropZone.addEventListener("click", () => skinFileInput.click());
+      skinFileInput.addEventListener("change", () => {
+        if (skinFileInput.files && skinFileInput.files[0]) {
+          handleSkinFile(skinFileInput.files[0]);
+          skinFileInput.value = "";
+        }
+      });
+
+      [skinDropZone, canvasStage].forEach((zone) => {
+        zone.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          if (zone === skinDropZone) zone.classList.add("drop-active");
+          if (zone === canvasStage) {
+            canvasDropHint.classList.remove("hidden");
+            canvasDropHint.classList.add("flex");
+          }
+        });
+        zone.addEventListener("dragleave", () => {
+          if (zone === skinDropZone) zone.classList.remove("drop-active");
+          if (zone === canvasStage) {
+            canvasDropHint.classList.add("hidden");
+            canvasDropHint.classList.remove("flex");
+          }
+        });
+        zone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (zone === skinDropZone) zone.classList.remove("drop-active");
+          if (zone === canvasStage) {
+            canvasDropHint.classList.add("hidden");
+            canvasDropHint.classList.remove("flex");
+          }
+          const file = e.dataTransfer?.files?.[0];
+          if (file) handleSkinFile(file);
+        });
+      });
+
+      capeFileInput.addEventListener("change", () => {
+        if (capeFileInput.files && capeFileInput.files[0]) {
+          handleCapeFile(capeFileInput.files[0]);
+          capeFileInput.value = "";
+        }
+      });
+
+      document.querySelectorAll(".model-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          state.modelPref = btn.dataset.model;
+          document.querySelectorAll(".model-btn").forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? "model-btn rounded bg-elevated px-2.5 py-1 text-[11px] font-bold text-[#F4F4F6]"
+              : "model-btn rounded px-2.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+          });
+          if (state.currentSkinSrc) {
+            await applySkin(state.currentSkinSrc, playerNameEl.textContent, playerUuidEl.textContent);
+          }
+        });
+      });
+
+      const presetLabels = {
+        haka: "Haka (Preset)",
+        sethbling: "SethBling (Preset)",
+        miku: "Miku (Preset)",
+      };
+      document.querySelectorAll(".preset-skin-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const key = btn.dataset.presetSkin;
+          if (!PRESETS[key]) return;
+          clearPresetHighlight();
+          btn.classList.remove("border-borderc");
+          btn.classList.add("border-accent");
+          await applySkin(PRESETS[key], presetLabels[key], "Skin integrada de ejemplo");
+          setStatus(`Preset cargado: ${presetLabels[key]}`);
+        });
+      });
+
+      function setAnimMode(mode) {
+        state.animMode = mode;
+        state.lastBeatIndex = -1;
+        resetPose();
+        document.querySelectorAll(".anim-btn").forEach((btn) => {
+          const active = btn.dataset.anim === mode;
+          btn.className = active
+            ? "anim-btn rounded-lg border border-accent bg-elevated px-2.5 py-2 text-left text-xs font-bold text-[#F4F4F6]"
+            : "anim-btn rounded-lg border border-borderc bg-bg px-2.5 py-2 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+        });
+      }
+      document.querySelectorAll(".anim-btn").forEach((btn) => {
+        btn.addEventListener("click", () => setAnimMode(btn.dataset.anim));
+      });
+
+      function updateBpm(val) {
+        const clamped = Math.max(60, Math.min(200, Math.round(val)));
+        state.bpm = clamped;
+        bpmSlider.value = clamped;
+        bpmValueEl.textContent = `${clamped} BPM`;
+        bpmBadgeEl.textContent = `${clamped} BPM`;
+      }
+      bpmSlider.addEventListener("input", () => updateBpm(Number(bpmSlider.value)));
+
+      intensitySlider.addEventListener("input", () => {
+        state.intensity = Number(intensitySlider.value);
+        intensityValueEl.textContent = `${state.intensity.toFixed(1)}x`;
+      });
+
+      function handleTapTempo() {
+        const now = performance.now();
+        if (state.tapTimes.length > 0 && now - state.tapTimes[state.tapTimes.length - 1] > 2200) {
+          state.tapTimes = [];
+        }
+        state.tapTimes.push(now);
+        if (state.tapTimes.length > 6) state.tapTimes.shift();
+
+        state.boopImpulse = 0.85;
+        triggerBeatDot();
+        playBeatSound(true);
+
+        if (state.tapTimes.length >= 2) {
+          let sum = 0;
+          for (let i = 1; i < state.tapTimes.length; i++) {
+            sum += state.tapTimes[i] - state.tapTimes[i - 1];
+          }
+          const avgMs = sum / (state.tapTimes.length - 1);
+          if (avgMs > 0) updateBpm(60000 / avgMs);
+        }
+      }
+      document.getElementById("tapTempoBtn").addEventListener("click", handleTapTempo);
+
+      window.addEventListener("keydown", (e) => {
+        if (document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+          return;
+        }
+        if (e.key === "t" || e.key === "T") {
+          handleTapTempo();
+        } else if (e.key === "f" || e.key === "F") {
+          toggleFullscreen();
+        } else if (e.key === "Escape" && canvasStage.classList.contains("stage-fullscreen")) {
+          exitPseudoFullscreen();
+        } else if (e.code === "Space") {
+          e.preventDefault();
+          state.boopImpulse = 1.0;
+          triggerBeatDot();
+          playBeatSound(true);
+        }
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        const box = canvasStage.getBoundingClientRect();
+        const cx = box.left + box.width * 0.5;
+        const cy = box.top + box.height * 0.42;
+        state.pointerX = Math.max(-1, Math.min(1, (e.clientX - cx) / (box.width * 0.6)));
+        state.pointerY = Math.max(-1, Math.min(1, (e.clientY - cy) / (box.height * 0.6)));
+      });
+
+      document.getElementById("boopBtn").addEventListener("click", () => {
+        if (state.animMode === "none") setAnimMode("headbop");
+        state.boopImpulse = 1.0;
+        triggerBeatDot();
+        playBeatSound(true);
+      });
+
+      const pauseLabel = document.getElementById("pauseLabel");
+      document.getElementById("pauseAnimBtn").addEventListener("click", () => {
+        state.paused = !state.paused;
+        pauseLabel.textContent = state.paused ? "Reanudar" : "Pausar";
+      });
+
+      const rotateBtn = document.getElementById("rotateBtn");
+      const rotateLabel = document.getElementById("rotateLabel");
+      rotateBtn.addEventListener("click", () => {
+        state.autoRotate = !state.autoRotate;
+        rotateLabel.textContent = state.autoRotate ? "Rotar: On" : "Rotar: Off";
+        rotateBtn.classList.toggle("border-accent", state.autoRotate);
+        rotateBtn.classList.toggle("text-accent", state.autoRotate);
+      });
+
+      const outerLayerBtn = document.getElementById("outerLayerBtn");
+      outerLayerBtn.addEventListener("click", () => {
+        state.outerLayer = !state.outerLayer;
+        applyOuterLayer();
+        outerLayerBtn.textContent = state.outerLayer ? "Capa 2D: On" : "Capa 2D: Off";
+        outerLayerBtn.className = state.outerLayer
+          ? "rounded-lg border border-accent bg-surface px-2.5 py-1.5 text-xs font-semibold text-accent hover:bg-elevated"
+          : "rounded-lg border border-borderc bg-surface px-2.5 py-1.5 text-xs font-semibold text-[#9A9AA8] hover:bg-elevated";
+      });
+
+      document.getElementById("resetCamBtn").addEventListener("click", () => {
+        orbit.targetTheta = 0.32;
+        orbit.targetPhi = 1.46;
+        orbit.targetRadius = 58;
+      });
+
+      const fullscreenBtn = document.getElementById("fullscreenBtn");
+      const fullscreenLabel = document.getElementById("fullscreenLabel");
+
+      function syncFullscreenUI(isFs) {
+        fullscreenLabel.textContent = isFs ? "Salir" : "Fullscreen";
+        fullscreenBtn.classList.toggle("border-accent", isFs);
+        fullscreenBtn.classList.toggle("text-accent", isFs);
+        const r = canvasStage.getBoundingClientRect();
+        const w = Math.max(240, Math.floor(r.width));
+        const h = Math.max(300, Math.floor(r.height));
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      }
+
+      function exitPseudoFullscreen() {
+        canvasStage.classList.remove("stage-fullscreen");
+        document.body.style.overflow = "";
+        syncFullscreenUI(false);
+      }
+
+      async function toggleFullscreen() {
+        const nativeFsEl = document.fullscreenElement || document.webkitFullscreenElement;
+        if (nativeFsEl) {
+          try {
+            if (document.exitFullscreen) await document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } catch (_) {}
+          syncFullscreenUI(false);
+          return;
+        }
+        if (canvasStage.classList.contains("stage-fullscreen")) {
+          exitPseudoFullscreen();
+          return;
+        }
+
+        // Try native Fullscreen API first, seamlessly fall back to full-viewport mode if blocked
+        try {
+          if (canvasStage.requestFullscreen) {
+            await canvasStage.requestFullscreen();
+            syncFullscreenUI(true);
+            return;
+          } else if (canvasStage.webkitRequestFullscreen) {
+            canvasStage.webkitRequestFullscreen();
+            syncFullscreenUI(true);
+            return;
+          }
+        } catch (_) {}
+
+        canvasStage.classList.add("stage-fullscreen");
+        document.body.style.overflow = "hidden";
+        syncFullscreenUI(true);
+      }
+
+      fullscreenBtn.addEventListener("click", toggleFullscreen);
+      document.addEventListener("fullscreenchange", () => {
+        const isFs = Boolean(document.fullscreenElement || canvasStage.classList.contains("stage-fullscreen"));
+        syncFullscreenUI(isFs);
+      });
+
+      const bgSwatchesContainer = document.getElementById("bgSwatchesContainer");
+      const bgColorPicker = document.getElementById("bgColorPicker");
+      const addBgColorBtn = document.getElementById("addBgColorBtn");
+
+      function applyBackgroundColor(hex, activeSwatchEl = null) {
+        state.bgColor = parseInt(hex.replace("#", ""), 16);
+        scene.background = new THREE.Color(state.bgColor);
+        canvasStage.style.backgroundColor = hex;
+        bgColorPicker.value = hex;
+        bgSwatchesContainer.querySelectorAll(".bg-swatch").forEach((s) => {
+          const isMatch = activeSwatchEl ? s === activeSwatchEl : s.dataset.bg.toLowerCase() === hex.toLowerCase();
+          s.classList.toggle("border-2", isMatch);
+          s.classList.toggle("border-accent", isMatch);
+          s.classList.toggle("border", !isMatch);
+          s.classList.toggle("border-borderc", !isMatch);
+        });
+      }
+
+      bgSwatchesContainer.addEventListener("click", (e) => {
+        const swatch = e.target.closest(".bg-swatch");
+        if (!swatch) return;
+        applyBackgroundColor(swatch.dataset.bg, swatch);
+      });
+
+      bgColorPicker.addEventListener("input", () => {
+        applyBackgroundColor(bgColorPicker.value);
+      });
+
+      function addCustomBgSwatch(hex, persist = true) {
+        const norm = hex.toUpperCase();
+        const existing = Array.from(bgSwatchesContainer.querySelectorAll(".bg-swatch")).find(
+          (b) => b.dataset.bg.toUpperCase() === norm
+        );
+        if (existing) {
+          applyBackgroundColor(norm, existing);
+          return;
+        }
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.bg = norm;
+        btn.className = "bg-swatch h-5 w-5 rounded border border-borderc";
+        btn.style.backgroundColor = norm;
+        btn.title = `Color personalizado (${norm})`;
+        bgSwatchesContainer.appendChild(btn);
+        applyBackgroundColor(norm, btn);
+
+        if (persist) {
+          state.customBgColors.push(norm);
+          if (state.customBgColors.length > 8) state.customBgColors.shift();
+          try {
+            localStorage.setItem("mc_viewer_custom_bgs", JSON.stringify(state.customBgColors));
+          } catch (_) {}
+          showToast(`Color ${norm} añadido al fondo`);
+        }
+      }
+
+      addBgColorBtn.addEventListener("click", () => {
+        addCustomBgSwatch(bgColorPicker.value, true);
+      });
+
+      // Restore saved custom background colors
+      try {
+        const savedBgs = JSON.parse(localStorage.getItem("mc_viewer_custom_bgs") || "[]");
+        if (Array.isArray(savedBgs)) {
+          savedBgs.slice(0, 8).forEach((hex) => {
+            if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+              state.customBgColors.push(hex.toUpperCase());
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.dataset.bg = hex.toUpperCase();
+              btn.className = "bg-swatch h-5 w-5 rounded border border-borderc";
+              btn.style.backgroundColor = hex.toUpperCase();
+              btn.title = `Color personalizado (${hex.toUpperCase()})`;
+              bgSwatchesContainer.appendChild(btn);
+            }
+          });
+        }
+      } catch (_) {}
+
+      // Particle Controls
+      const particlesToggleBtn = document.getElementById("particlesToggleBtn");
+      const particleColorModeBtn = document.getElementById("particleColorModeBtn");
+      const particleColorPicker = document.getElementById("particleColorPicker");
+      const particleBeatSyncBtn = document.getElementById("particleBeatSyncBtn");
+      const particleCountSlider = document.getElementById("particleCountSlider");
+      const particleCountValue = document.getElementById("particleCountValue");
+      const particleSpeedSlider = document.getElementById("particleSpeedSlider");
+      const particleSpeedValue = document.getElementById("particleSpeedValue");
+      const particleSizeSlider = document.getElementById("particleSizeSlider");
+      const particleSizeValue = document.getElementById("particleSizeValue");
+
+      particlesToggleBtn.addEventListener("click", () => {
+        state.particles.enabled = !state.particles.enabled;
+        particlesToggleBtn.textContent = state.particles.enabled ? "Activas: On" : "Activas: Off";
+        particlesToggleBtn.className = state.particles.enabled
+          ? "rounded-md border border-accent bg-elevated px-2.5 py-1 text-[11px] font-bold text-accent"
+          : "rounded-md border border-borderc bg-bg px-2.5 py-1 text-[11px] font-semibold text-[#9A9AA8]";
+        rebuildParticles();
+      });
+
+      document.querySelectorAll(".particle-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.particles.type = btn.dataset.particle;
+          if (!state.particles.enabled) {
+            state.particles.enabled = true;
+            particlesToggleBtn.textContent = "Activas: On";
+            particlesToggleBtn.className = "rounded-md border border-accent bg-elevated px-2.5 py-1 text-[11px] font-bold text-accent";
+          }
+          document.querySelectorAll(".particle-btn").forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? "particle-btn rounded-lg border border-accent bg-elevated px-2.5 py-1.5 text-left text-xs font-bold text-[#F4F4F6]"
+              : "particle-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-xs font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+          });
+          rebuildParticles();
+          emitBopBurst();
+        });
+      });
+
+      document.querySelectorAll(".motion-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.particles.motion = btn.dataset.motion;
+          document.querySelectorAll(".motion-btn").forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? "motion-btn rounded bg-elevated px-1.5 py-1 text-[11px] font-bold text-[#F4F4F6]"
+              : "motion-btn rounded px-1.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+          });
+          rebuildParticles();
+        });
+      });
+
+      const FX_LABELS = {
+        burstBack: "Expulsar detrás",
+        beatGlow: "Brillar en Bop",
+        shockwave: "Onda expansiva",
+        spinBoost: "Impulso giro",
+      };
+
+      document.querySelectorAll(".fx-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.fx;
+          if (!(key in state.particles.fx)) return;
+          state.particles.fx[key] = !state.particles.fx[key];
+          const on = state.particles.fx[key];
+          btn.textContent = `${FX_LABELS[key]}: ${on ? "On" : "Off"}`;
+          btn.className = on
+            ? "fx-btn rounded-lg border border-accent bg-elevated px-2.5 py-1.5 text-left text-[11px] font-bold text-accent"
+            : "fx-btn rounded-lg border border-borderc bg-bg px-2.5 py-1.5 text-left text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+          if (on && (key === "burstBack" || key === "shockwave")) {
+            emitBopBurst();
+          }
+        });
+      });
+
+      particleColorModeBtn.addEventListener("click", () => {
+        state.particles.useCustomColor = !state.particles.useCustomColor;
+        particleColorModeBtn.textContent = state.particles.useCustomColor ? "Color: Propio" : "Color: Original";
+        particleColorModeBtn.classList.toggle("border-accent", state.particles.useCustomColor);
+        particleColorModeBtn.classList.toggle("text-accent", state.particles.useCustomColor);
+        rebuildParticles();
+      });
+
+      particleColorPicker.addEventListener("input", () => {
+        state.particles.customColor = particleColorPicker.value;
+        state.particles.useCustomColor = true;
+        particleColorModeBtn.textContent = "Color: Propio";
+        particleColorModeBtn.classList.add("border-accent", "text-accent");
+        rebuildParticles();
+      });
+
+      particleBeatSyncBtn.addEventListener("click", () => {
+        state.particles.beatSync = !state.particles.beatSync;
+        particleBeatSyncBtn.textContent = state.particles.beatSync ? "Sync Beat: On" : "Sync Beat: Off";
+        particleBeatSyncBtn.className = state.particles.beatSync
+          ? "rounded border border-accent bg-elevated px-2 py-1 text-[11px] font-semibold text-accent"
+          : "rounded border border-borderc bg-bg px-2 py-1 text-[11px] font-semibold text-[#9A9AA8]";
+      });
+
+      particleCountSlider.addEventListener("input", () => {
+        state.particles.count = Number(particleCountSlider.value);
+        particleCountValue.textContent = String(state.particles.count);
+        rebuildParticles();
+      });
+
+      particleSpeedSlider.addEventListener("input", () => {
+        state.particles.speed = Number(particleSpeedSlider.value);
+        particleSpeedValue.textContent = `${state.particles.speed.toFixed(1)}x`;
+      });
+
+      particleSizeSlider.addEventListener("input", () => {
+        state.particles.size = Number(particleSizeSlider.value);
+        particleSizeValue.textContent = `${state.particles.size.toFixed(1)}x`;
+      });
+
+      document.querySelectorAll(".cape-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const key = btn.dataset.cape;
+          if (key === "none") {
+            await applyCape(null, "none");
+          } else if (key === "original") {
+            if (!state.originalCapeSrc) {
+              showToast("El perfil actual no tiene capa original.", true);
+              return;
+            }
+            await applyCape(state.originalCapeSrc, "original");
+          } else if (PRESETS[key]) {
+            await applyCape(PRESETS[key], key);
+          }
+        });
+      });
+
+      document.querySelectorAll(".back-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.backEquipment = btn.dataset.back;
+          document.querySelectorAll(".back-btn").forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? "back-btn rounded bg-elevated px-2.5 py-1 text-[11px] font-bold text-[#F4F4F6]"
+              : "back-btn rounded px-2.5 py-1 text-[11px] font-semibold text-[#9A9AA8] hover:text-[#F4F4F6]";
+          });
+          const hasCape = Boolean(state.currentCapeSrc);
+          rig.cape.visible = hasCape && state.backEquipment === "cape";
+          rig.elytra.visible = hasCape && state.backEquipment === "elytra";
+        });
+      });
+
+      const audioToggleBtn = document.getElementById("audioToggleBtn");
+      const audioLabel = document.getElementById("audioLabel");
+      audioToggleBtn.addEventListener("click", () => {
+        state.audioEnabled = !state.audioEnabled;
+        audioLabel.textContent = state.audioEnabled ? "Beat: On" : "Beat: Off";
+        audioToggleBtn.classList.toggle("border-accent", state.audioEnabled);
+        audioToggleBtn.classList.toggle("text-accent", state.audioEnabled);
+        if (state.audioEnabled) playBeatSound(true);
+      });
+
+      document.getElementById("screenshotBtn").addEventListener("click", () => {
+        try {
+          renderer.render(scene, camera);
+          const dataUrl = skinCanvas.toDataURL("image/png");
+          const a = document.createElement("a");
+          a.href = dataUrl;
+          const safeName = (playerNameEl.textContent || "skin").replace(/[^a-zA-Z0-9_-]/g, "_");
+          a.download = `${safeName}_3d.png`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          showToast("Captura PNG descargada");
+        } catch (_) {
+          showToast("No se pudo generar la captura.", true);
+        }
+      });
+
+      // Boot
+      (async function init() {
+        await applySkin(
+          PRESETS.haka,
+          "Haka (Preset)",
+          "Arrastra para rotar · Rueda para zoom · Clic para impulso"
+        );
+        await applyCape(PRESETS.mojang_cape, "mojang_cape");
+        setAnimMode("headbop");
+        rebuildParticles();
+        requestAnimationFrame(animateLoop);
+      })();
+
+      window.addEventListener("beforeunload", () => {
+        if (animFrameId) cancelAnimationFrame(animFrameId);
+        if (state.activeSkinBlobUrl) URL.revokeObjectURL(state.activeSkinBlobUrl);
+        if (state.activeCapeBlobUrl) URL.revokeObjectURL(state.activeCapeBlobUrl);
+        renderer.dispose();
+      });
+    </script>
+  </body>
+</html>
